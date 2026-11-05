@@ -1,6 +1,6 @@
 import { env, exports } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
-import schema from "../migrations/0001_schema.sql?raw";
+import schema from "../../migrations/0001_schema.sql?raw";
 
 const W = { authorization: "Bearer w-token", "content-type": "application/json" };
 const R = { authorization: "Bearer r-token", "content-type": "application/json" };

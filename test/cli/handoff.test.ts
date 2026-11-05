@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { inflate, packet } from "../src/handoff";
+import { inflate, packet } from "../../src/cli/handoff";
 
 const testCase = (handoff: string[], extra: Record<string, unknown> = {}) => ({
   id: "h-1",

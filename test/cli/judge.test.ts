@@ -2,13 +2,13 @@ import { expect, test } from "bun:test";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ApiError, type Client } from "../src/client";
-import type { JudgeConfig } from "../src/config";
-import * as judge from "../src/judge";
-import type { Completion, Transport } from "../src/llm";
-import { Rubric } from "../src/rubric";
+import { ApiError, type Client } from "../../src/cli/client";
+import type { JudgeConfig } from "../../src/cli/config";
+import * as judge from "../../src/cli/judge";
+import type { Completion, Transport } from "../../src/cli/llm";
+import { Rubric } from "../../src/cli/rubric";
 
-const rubric = await Rubric.load(join(import.meta.dir, "../rubrics/retrieval_summary.toml"));
+const rubric = await Rubric.load(join(import.meta.dir, "../../rubrics/retrieval_summary.toml"));
 const rubrics = new Map([[rubric.name, rubric]]);
 const config = { model: "m", provider: "p", max_tokens: 100, max_requests: 10, structured: "output_config" } as JudgeConfig;
 

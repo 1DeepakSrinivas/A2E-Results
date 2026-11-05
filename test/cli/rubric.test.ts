@@ -1,10 +1,10 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
-import { buildRequest } from "../src/llm";
-import { Rubric } from "../src/rubric";
-import type { JudgeConfig } from "../src/config";
+import { buildRequest } from "../../src/cli/llm";
+import { Rubric } from "../../src/cli/rubric";
+import type { JudgeConfig } from "../../src/cli/config";
 
-const rubric = await Rubric.load(join(import.meta.dir, "../rubrics/retrieval_summary.toml"));
+const rubric = await Rubric.load(join(import.meta.dir, "../../rubrics/retrieval_summary.toml"));
 const evidence = {
   evidence: [{ source_id: "s1", text: "The device has 1 GB RAM.", url: "https://example.org" }],
   answer: "The device has 1 GB RAM [s1].",
@@ -84,7 +84,7 @@ test("tool and text strategies build their own requests", () => {
 });
 
 test("code fences around a JSON reply are removed", async () => {
-  const { unfence } = await import("../src/llm");
+  const { unfence } = await import("../../src/cli/llm");
   expect(unfence('```json\n{"a":1}\n```')).toBe('{"a":1}');
   expect(unfence('{"a":1}')).toBe('{"a":1}');
 });

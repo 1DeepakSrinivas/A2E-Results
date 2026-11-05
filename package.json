@@ -1,5 +1,27 @@
 {
   "name": "a2e-results",
   "private": true,
-  "workspaces": ["worker", "cli"]
+  "type": "module",
+  "bin": { "a2e-results": "src/cli/cli.ts" },
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "migrate:local": "wrangler d1 migrations apply a2e-results --local",
+    "migrate:remote": "wrangler d1 migrations apply a2e-results --remote",
+    "cli": "bun src/cli/cli.ts",
+    "typecheck": "tsc -b",
+    "test": "vitest run && bun test test/cli"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "latest",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.6.0",
+    "@cloudflare/workers-types": "^5.20261104.1",
+    "@types/bun": "latest",
+    "typescript": "^6.0.0",
+    "vitest": "^4.1.12",
+    "wrangler": "^4.158.0"
+  }
 }

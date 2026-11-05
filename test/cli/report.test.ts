@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { loadNumber } from "../src/report/model";
+import { loadNumber } from "../../src/cli/report/model";
 
 test("load ids sort by their counter, not as text", () => {
   const ids = ["abc-load-10", "abc-load-2", "abc-load-1"];

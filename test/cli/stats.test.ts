@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { clusterInterval } from "../src/stats";
+import { clusterInterval } from "../../src/cli/stats";
 
 test("bootstrap matches the Rust implementation", () => {
   expect(clusterInterval([1, 0, 1, 1, 0.5])).toEqual([0.3, 1]);

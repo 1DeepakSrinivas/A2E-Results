@@ -1,6 +1,6 @@
 {
   "name": "a2e-results",
-  "main": "src/index.ts",
+  "main": "src/worker/index.ts",
   "compatibility_date": "2026-11-01",
   "d1_databases": [
     {

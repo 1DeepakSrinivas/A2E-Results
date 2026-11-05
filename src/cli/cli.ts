@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+import "./env";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { parseArgs } from "node:util";

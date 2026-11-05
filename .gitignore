@@ -3,4 +3,4 @@ node_modules
 .dev.vars
 .env
 reports
-cli/judge.toml
+judge.toml
