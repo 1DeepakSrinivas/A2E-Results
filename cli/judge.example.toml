@@ -1,0 +1,8 @@
+[judge]
+model = ""
+provider = ""
+max_tokens = 2048
+timeout_seconds = 120
+max_requests = 100
+rubrics_dir = "rubrics"
+structured = "output_config"

@@ -1,0 +1,5 @@
+{
+  "name": "a2e-results",
+  "private": true,
+  "workspaces": ["worker", "cli"]
+}
