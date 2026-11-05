@@ -2,7 +2,9 @@
   "name": "a2e-results",
   "private": true,
   "type": "module",
-  "bin": { "a2e-results": "src/cli/cli.ts" },
+  "bin": {
+    "a2e-results": "src/cli/cli.ts"
+  },
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
@@ -14,6 +16,7 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "latest",
+    "@clack/prompts": "^1.8.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {

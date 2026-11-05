@@ -31,7 +31,12 @@ For local work, run `bun run migrate:local` and then `bun run dev`.
 
 ## Use the tools
 
+Run `bun run cli` with no command to open the menu. The first step is to find a run. You can browse all runs, filter by device, suite, split or model, jump to the newest run on a device, or compare devices side by side. After you pick a run you can generate its report, see its results, look at its failed attempts, export a CSV, or judge the attempts that wait for a verdict. Judging asks you to confirm first because it spends money.
+
+The same things work as commands, which is useful in scripts:
+
 ```
+bun run cli runs --device rpi        # list runs (--suite, --split, --model, --json)
 bun run cli results                  # success summary per condition
 bun run cli export --out out         # one CSV row per attempt
 bun run cli report                   # report.md and plots for the newest study
@@ -39,7 +44,7 @@ bun run cli judge                    # judge attempts that wait for a score
 bun run cli import --db PATH         # one-time import of a local native.sqlite3
 ```
 
-Every command takes `--study` with the first characters of a study id. Without it the newest study is used.
+Every command takes `--study` with the first characters of a study id, or `--device` (`rpi` or `mac`) to use the newest run on that device. Without either, `results` and `export` cover every run and `report` uses the newest one.
 
 ## The judge
 
