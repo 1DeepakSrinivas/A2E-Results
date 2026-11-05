@@ -57,6 +57,9 @@ export const groupLabel = (g: Group, many: boolean) => (many ? `${g.variant} @${
 export const rowLabel = (r: Report, g: Group) => `${g.model} · ${groupLabel(g, manyContexts(r))}`;
 export const modelIndex = (r: Report, model: string) => Math.max(r.models.indexOf(model), 0);
 
+// Counter at the end of a load id, e.g. 10 for "<study12>-load-10"
+export const loadNumber = (id: string) => Number(id.match(/(\d+)$/)?.[1] ?? 0);
+
 function suiteOrder(definition: Row, key: string, field?: string): string[] {
   const list: unknown[] = definition?.suite?.[key] ?? [];
   return list
@@ -160,7 +163,7 @@ export async function loadReport(client: Client, studyPrefix?: string, run?: str
   const rows = (await client.all("/v1/views/v_run_summary", { study: id, light: 1 }))
     .filter((r) => r.phase === "measured" && r.state === "complete");
   const { groups, models } = groupAttempts(rows, definition);
-  const loads = (await client.all("/v1/model_loads", { study: id })).sort((a, b) => (a.id < b.id ? -1 : 1));
+  const loads = (await client.all("/v1/model_loads", { study: id })).sort((a, b) => loadNumber(a.id) - loadNumber(b.id));
   const runIds = new Set(rows.map((r) => r.id));
   const runCalls = (await client.all("/v1/judge_calls", { purpose: "run" })).filter((c) => runIds.has(c.run_id));
   const calibrationCalls = await client.all("/v1/judge_calls", { purpose: "calibration" });

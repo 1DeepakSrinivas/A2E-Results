@@ -41,17 +41,27 @@ function header(r: Report): string {
     ["Binary SHA-256", binary.slice(0, 16)],
     ["Study id", r.study],
   ]);
-  const models = r.models.map((m) => {
-    const load = [...r.loads].reverse().find((l) => l.model === m);
-    const peak = typeof load?.peak_bytes === "number" && load.peak_bytes > 0 ? load.peak_bytes / MB : null;
-    return [
-      m,
-      text(d.artifacts?.[m]?.sha256).slice(0, 16),
-      cell(typeof load?.load_ms === "number" ? load.load_ms / 1000 : null, 1),
-      cell(peak, 0),
-    ];
-  });
-  return out + table(["Model", "SHA-256", "Load seconds", "Load peak MB"], models);
+  const latest = new Map<string, Row>();
+  for (const l of r.loads) latest.set(`${l.model}\u0000${l.context}`, l);
+  const models: string[][] = [];
+  for (const m of r.models) {
+    const loads = [...latest.values()].filter((l) => l.model === m).sort((a, b) => a.context - b.context);
+    const sha = text(d.artifacts?.[m]?.sha256).slice(0, 16);
+    if (!loads.length) models.push([m, NA, sha, NA, NA, NA]);
+    for (const l of loads) {
+      const failed = typeof l.error === "string" && l.error !== "";
+      const peak = typeof l.peak_bytes === "number" && l.peak_bytes > 0 ? l.peak_bytes / MB : null;
+      models.push([
+        m,
+        String(l.context),
+        sha,
+        failed ? "failed" : cell(typeof l.load_ms === "number" ? l.load_ms / 1000 : null, 1),
+        cell(peak, 0),
+        failed ? l.error : NA,
+      ]);
+    }
+  }
+  return out + table(["Model", "Context", "SHA-256", "Load seconds", "Load peak MB", "Load error"], models);
 }
 
 function headline(r: Report, written: string[]): string {
@@ -77,14 +87,27 @@ function headline(r: Report, written: string[]): string {
 function categories(r: Report, written: string[]): string {
   let out = "## Success by category\n\n";
   const counts = categoryCounts(r);
-  const present = CATEGORIES.filter((c) => r.groups.some((_, gi) => counts.has(`${c}\u0000${gi}`)));
-  if (!present.length) out += "No scored attempts.\n\n";
+  const waiting = new Map<string, number>();
+  r.groups.forEach((g, gi) => {
+    for (const row of groupRows(g, r.rows)) {
+      if (!isOne(row.pending)) continue;
+      const key = `${row.category ?? ""}\u0000${gi}`;
+      waiting.set(key, (waiting.get(key) ?? 0) + 1);
+    }
+  });
+  const known = (key: string) => counts.has(key) || waiting.has(key);
+  const present = CATEGORIES.filter((c) => r.groups.some((_, gi) => known(`${c}\u0000${gi}`)));
+  if (!present.length) out += "No attempts.\n\n";
   else {
+    out += "Each cell is passes over scored attempts. Attempts still waiting for a final judge verdict are listed as pending.\n\n";
     const rows = present.map((c) => [
       c,
       ...r.groups.map((_, gi) => {
-        const n = counts.get(`${c}\u0000${gi}`);
-        return n && n[1] > 0 ? `${n[0]}/${n[1]}` : NA;
+        const key = `${c}\u0000${gi}`;
+        const n = counts.get(key);
+        const pending = waiting.get(key) ?? 0;
+        const rate = n && n[1] > 0 ? `${n[0]}/${n[1]}` : NA;
+        return pending ? `${rate} (${pending} pending)` : rate;
       }),
     ]);
     out += table(["Category", ...r.groups.map((g) => label(r, g))], rows);
@@ -181,11 +204,11 @@ function thermal(r: Report, written: string[]): string {
       label(r, g),
       cell(temps.length ? Math.max(...temps) : null, 1),
       reported.length ? String(throttled) : NA,
-      cell(sum(column(x, "energy_j")), 1),
+      cell(mean(column(x, "energy_j")), 1),
       scope,
     ];
   });
-  out += table(["Condition", "Peak °C", "Throttled attempts", "Energy J", "Power scope"], rows);
+  out += table(["Condition", "Peak °C", "Throttled attempts", "Mean energy J per attempt", "Power scope"], rows);
   if (r.timeline && written.includes("resource_timeline.svg")) {
     out += `![Resources over run ${r.timeline.runId}](plots/resource_timeline.svg)\n\n`;
   }
@@ -210,10 +233,11 @@ function judge(r: Report): string {
   if (judged === 0 && pending === 0) return "";
   let out = "## Judge scores\n\n";
   const calibration = r.calibration === true ? "passed" : r.calibration === false ? "not passed, so verdicts are provisional" : NA;
-  out += `Calibration: ${calibration}. Unscored attempts: ${pending}.\n\n`;
+  out += `Calibration: ${calibration}. Attempts pending a final verdict: ${pending}.\n\n`;
   const verdicts = new Map<string, number>();
   for (const row of r.rows) if (typeof row.verdict === "string") verdicts.set(row.verdict, (verdicts.get(row.verdict) ?? 0) + 1);
-  out += table(["Verdict", "Attempts"], [...verdicts].sort().map(([v, n]) => [v, String(n)]));
+  if (verdicts.size) out += table(["Verdict", "Attempts"], [...verdicts].sort().map(([v, n]) => [v, String(n)]));
+  else out += "No attempt has a judge verdict yet.\n\n";
   out += table(
     ["Purpose", "Judge calls", "Valid", "Prompt tokens", "Completion tokens", "Cost", "Mean wall ms"],
     [judgeRow("this study", r.judgeCalls), judgeRow("calibration (all studies)", r.calibrationCalls)],

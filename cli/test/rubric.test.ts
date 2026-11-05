@@ -82,3 +82,9 @@ test("tool and text strategies build their own requests", () => {
   expect(text.system).toContain("JSON Schema");
   expect(text.tools).toBeUndefined();
 });
+
+test("code fences around a JSON reply are removed", async () => {
+  const { unfence } = await import("../src/llm");
+  expect(unfence('```json\n{"a":1}\n```')).toBe('{"a":1}');
+  expect(unfence('{"a":1}')).toBe('{"a":1}');
+});
