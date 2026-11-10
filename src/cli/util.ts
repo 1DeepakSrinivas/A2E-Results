@@ -45,6 +45,11 @@ export function parseJson(text: unknown): any {
 
 export const isOne = (v: unknown) => v === 1 || v === true;
 
+const EXCLUDED = new Set(["infrastructure_failure", "interrupted"]);
+
+// Attempt that says nothing about the model: the harness or host failed
+export const isExcluded = (r: Row) => EXCLUDED.has(r.status) || EXCLUDED.has(r.failure_class);
+
 export function mean(values: number[]): number | null {
   return values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
 }

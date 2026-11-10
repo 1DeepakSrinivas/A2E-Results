@@ -71,7 +71,7 @@ export function compareTables(sides: DeviceSide[]): string {
 // Results of one study as a table: one row per category, model, variant and context
 export function resultsTable(result: ReturnType<typeof summary>): string {
   return textTable(
-    ["Category", "Model", "Variant", "Context", "Attempts", "Scored", "Success", "Unscored"],
+    ["Category", "Model", "Variant", "Context", "Attempts", "Scored", "Success", "Unscored", "Excluded"],
     result.groups.map((g) => [
       String(g.group.category ?? ""),
       String(g.group.model ?? ""),
@@ -81,6 +81,7 @@ export function resultsTable(result: ReturnType<typeof summary>): string {
       String(g.scored),
       percent(g.success_rate),
       String(g.unscored),
+      String(g.excluded),
     ]),
   );
 }

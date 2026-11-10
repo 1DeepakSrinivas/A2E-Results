@@ -1,6 +1,6 @@
 import type { Client } from "../client";
 import { clusterInterval } from "../stats";
-import { column, isOne, type Row } from "../util";
+import { column, isExcluded, isOne, type Row } from "../util";
 
 export interface Group {
   model: string;
@@ -10,6 +10,7 @@ export interface Group {
   scored: number;
   passes: number;
   pending: number;
+  excluded: number;
   rate: number | null;
   ci: [number, number] | null;
 }
@@ -86,8 +87,13 @@ export function groupAttempts(rows: Row[], definition: Row): { groups: Group[]; 
     let scored = 0;
     let passes = 0;
     let pending = 0;
+    let excluded = 0;
     for (const i of idx) {
       const r = rows[i];
+      if (isExcluded(r)) {
+        excluded++;
+        continue;
+      }
       if (isOne(r.pending)) {
         pending++;
         continue;
@@ -99,7 +105,7 @@ export function groupAttempts(rows: Row[], definition: Row): { groups: Group[]; 
     }
     const rates = [...perTask.values()].map((a) => a.reduce((x, y) => x + y, 0) / a.length);
     groups.push({
-      model, variant, context, idx, scored, passes, pending,
+      model, variant, context, idx, scored, passes, pending, excluded,
       rate: scored > 0 ? passes / scored : null,
       ci: clusterInterval(rates),
     });
@@ -171,7 +177,7 @@ export async function loadReport(client: Client, studyPrefix?: string, run?: str
   const calibration = judged.length ? judged.every((r) => !isOne(r.provisional)) : null;
 
   const failed: FailedAttempt[] = [];
-  for (const r of rows.filter((x) => !isOne(x.passed) && !isOne(x.pending)).slice(0, 40)) {
+  for (const r of rows.filter((x) => !isOne(x.passed) && !isOne(x.pending) && !isExcluded(x)).slice(0, 40)) {
     const [checks, calls] = await Promise.all([
       client.all("/v1/checks", { run_id: r.id }),
       client.all("/v1/tool_calls", { run_id: r.id }),
