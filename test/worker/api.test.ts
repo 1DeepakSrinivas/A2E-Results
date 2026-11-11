@@ -1,6 +1,7 @@
 import { env, exports } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
-import schema from "../../migrations/0001_schema.sql?raw";
+import schema1 from "../../migrations/0001_schema.sql?raw";
+import schema3 from "../../migrations/0003_scoring_fields.sql?raw";
 
 const W = { authorization: "Bearer w-token", "content-type": "application/json" };
 const R = { authorization: "Bearer r-token", "content-type": "application/json" };
@@ -22,7 +23,7 @@ const run = (id: string, over: Record<string, unknown> = {}) => ({
 });
 
 beforeAll(async () => {
-  const statements = schema.split(/;\s*\n/).map((s) => s.trim()).filter(Boolean);
+  const statements = `${schema1}\n${schema3}`.split(/;\s*\n/).map((s) => s.trim()).filter(Boolean);
   for (const sql of statements) await env.DB.prepare(sql).run();
   await call("PUT", "/v1/studies/s1", W, {
     definition: { suite: "t" },

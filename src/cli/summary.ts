@@ -1,5 +1,26 @@
-import { clusterInterval } from "./stats";
-import { isOne, type Row } from "./util";
+import { clusterInterval, flips, pairedInterval } from "./stats";
+import { isExcluded, isOne, mean, type Row } from "./util";
+
+export interface Overall {
+  model: string;
+  variant: string;
+  context: number;
+  categories: number;
+  macro_success: number | null;
+  pooled_success: number | null;
+}
+
+export interface Comparison {
+  model: string;
+  context: number;
+  baseline: string;
+  variant: string;
+  tasks: number;
+  difference: number | null;
+  paired_bootstrap_95: [number, number] | null;
+  lost: string[];
+  gained: string[];
+}
 
 export interface GroupSummary {
   group: Row;
@@ -7,6 +28,7 @@ export interface GroupSummary {
   scored: number;
   successes: number;
   unscored: number;
+  excluded: number;
   success_rate: number | null;
   task_bootstrap_95: [number, number] | null;
   unique_tasks: number;
@@ -21,7 +43,12 @@ export interface GroupSummary {
 }
 
 // Measured attempts grouped by experiment condition
-export function summary(rows: Row[]): { groups: GroupSummary[]; interval_method: string } {
+export function summary(rows: Row[]): {
+  groups: GroupSummary[];
+  overall: Overall[];
+  comparisons: Comparison[];
+  interval_method: string;
+} {
   const groups = new Map<string, Row[]>();
   for (const r of rows.filter((x) => x.phase === "measured" && x.state === "complete")) {
     const key = JSON.stringify({ category: r.category, context: r.context, model: r.model, study: r.study, variant: r.variant });
@@ -31,6 +58,7 @@ export function summary(rows: Row[]): { groups: GroupSummary[]; interval_method:
   for (const [key, rs] of [...groups].sort(([a], [b]) => (a < b ? -1 : 1))) {
     let successes = 0;
     let unscored = 0;
+    let excluded = 0;
     let calls = 0;
     let toolCalls = 0;
     let retrieved = 0;
@@ -40,7 +68,8 @@ export function summary(rows: Row[]): { groups: GroupSummary[]; interval_method:
     const times: number[] = [];
     const perTask = new Map<string, number[]>();
     for (const r of rs) {
-      if (isOne(r.pending)) unscored++;
+      if (isExcluded(r)) excluded++;
+      else if (isOne(r.pending)) unscored++;
       else {
         const pass = isOne(r.passed);
         if (pass) successes++;
@@ -65,10 +94,11 @@ export function summary(rows: Row[]): { groups: GroupSummary[]; interval_method:
     out.push({
       group: JSON.parse(key),
       attempts: rs.length,
-      scored: rs.length - unscored,
+      scored: rs.length - unscored - excluded,
       successes,
       unscored,
-      success_rate: rs.length > unscored ? successes / (rs.length - unscored) : null,
+      excluded,
+      success_rate: rs.length > unscored + excluded ? successes / (rs.length - unscored - excluded) : null,
       task_bootstrap_95: clusterInterval(rates),
       unique_tasks: rates.length,
       retrieval_successes: retrieved,
@@ -83,9 +113,68 @@ export function summary(rows: Row[]): { groups: GroupSummary[]; interval_method:
   }
   return {
     groups: out,
+    overall: overall(out),
+    comparisons: compare(rows),
     interval_method:
-      "Percentile bootstrap over task-level mean success, 2000 seeded resamples; unavailable below 2 unique tasks. Repeats are clustered by task.",
+      "Percentile bootstrap over task-level mean success, 2000 seeded resamples; unavailable below 2 unique tasks. Repeats are clustered by task. Infrastructure failures and interrupted attempts are excluded from the rate.",
   };
+}
+
+// Macro success (unweighted mean over categories) and pooled success per model, variant and context
+export function overall(groups: GroupSummary[]): Overall[] {
+  const map = new Map<string, GroupSummary[]>();
+  for (const g of groups) {
+    const key = JSON.stringify([g.group.model, g.group.variant, g.group.context]);
+    map.set(key, [...(map.get(key) ?? []), g]);
+  }
+  return [...map].map(([key, gs]) => {
+    const [model, variant, context] = JSON.parse(key);
+    const scored = gs.reduce((a, g) => a + g.scored, 0);
+    const passes = gs.reduce((a, g) => a + g.successes, 0);
+    const rates = gs.flatMap((g) => (g.success_rate === null ? [] : [g.success_rate]));
+    return {
+      model, variant, context,
+      categories: rates.length,
+      macro_success: mean(rates),
+      pooled_success: scored > 0 ? passes / scored : null,
+    };
+  });
+}
+
+// Paired comparison of each variant against the baseline variant on the tasks both ran, per model and context
+export function compare(rows: Row[]): Comparison[] {
+  const rates = new Map<string, Map<string, Map<string, number[]>>>();
+  for (const r of rows) {
+    if (r.phase !== "measured" || r.state !== "complete" || isExcluded(r) || isOne(r.pending)) continue;
+    const condition = JSON.stringify([r.study, r.model, r.context]);
+    const byVariant = rates.get(condition) ?? new Map<string, Map<string, number[]>>();
+    const byTask = byVariant.get(r.variant) ?? new Map<string, number[]>();
+    const id = r.case_id ?? "";
+    byTask.set(id, [...(byTask.get(id) ?? []), isOne(r.passed) ? 1 : 0]);
+    byVariant.set(r.variant, byTask);
+    rates.set(condition, byVariant);
+  }
+  const out: Comparison[] = [];
+  for (const [condition, byVariant] of [...rates].sort(([a], [b]) => (a < b ? -1 : 1))) {
+    const [, model, context] = JSON.parse(condition);
+    const names = [...byVariant.keys()].sort();
+    const baseline = names.includes("autonomous") ? "autonomous" : names[0];
+    for (const variant of names.filter((n) => n !== baseline)) {
+      const [a, b] = [byVariant.get(baseline)!, byVariant.get(variant)!];
+      const tasks = [...a.keys()].filter((t) => b.has(t)).sort();
+      const mu = (m: Map<string, number[]>) => tasks.map((t) => mean(m.get(t)!)!);
+      const [ra, rb] = [mu(a), mu(b)];
+      const { lost, gained } = flips(tasks, ra, rb);
+      out.push({
+        model, context, baseline, variant,
+        tasks: tasks.length,
+        difference: tasks.length ? mean(rb.map((x, i) => x - ra[i])) : null,
+        paired_bootstrap_95: pairedInterval(ra, rb),
+        lost, gained,
+      });
+    }
+  }
+  return out;
 }
 
 // One CSV row per attempt with every flat column

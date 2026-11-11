@@ -1,5 +1,6 @@
-import { column, isOne, mean, percentile, sum, type Row } from "../util";
+import { column, isExcluded, isOne, mean, percentile, sum, type Row } from "../util";
 import { groupRows, rowLabel, type Group, type Report } from "./model";
+import { compare, overall, summary as summarize } from "../summary";
 import { CATEGORIES, categoryCounts, failureTotals } from "./plots";
 
 const NA = "n/a";
@@ -66,22 +67,51 @@ function header(r: Report): string {
 
 function headline(r: Report, written: string[]): string {
   let out = "## Headline\n\n";
-  out += "Success is the share of scored attempts that passed every check. Attempts waiting for a judge are counted as pending and left out of the rate. The interval is a bootstrap over tasks, so repeats of one task count once.\n\n";
+  out += "Success is the share of scored attempts that passed every check. Attempts waiting for a judge are counted as pending, and attempts that failed because of the harness or host (infrastructure failures, interrupted runs) are counted as excluded. Both are left out of the rate. The interval is a bootstrap over tasks, so repeats of one task count once.\n\n";
   const rows = r.groups.map((g) => {
     const wall = column(groupRows(g, r.rows), "wall_ms");
     const median = percentile(wall, 0.5);
     return [
-      g.model, g.variant, String(g.context), String(g.idx.length), String(g.scored), String(g.pending),
-      percent(g.rate),
+      g.model, g.variant, String(g.context), String(g.idx.length), String(g.scored), String(g.pending), String(g.excluded),
+      g.rate === null && g.excluded > 0 ? "no valid attempts" : percent(g.rate),
       g.ci ? `${(g.ci[0] * 100).toFixed(1)}% to ${(g.ci[1] * 100).toFixed(1)}%` : NA,
-      cell(median === null ? null : median / 1000, 2),
+      cell(g.scored === 0 || median === null ? null : median / 1000, 2),
     ];
   });
   out += table(
-    ["Model", "Variant", "Context", "Attempts", "Scored", "Pending", "Success", "95% interval", "Median wall s"],
+    ["Model", "Variant", "Context", "Attempts", "Scored", "Pending", "Excluded", "Success", "95% interval", "Median wall s"],
     rows,
   );
+  out += macro(r);
   return out + plot(written, "success_by_model.svg", "Success rate by model and variant");
+}
+
+function macro(r: Report): string {
+  const rows = overall(summarize(r.rows).groups).filter((o) => o.pooled_success !== null);
+  if (!rows.length) return "";
+  return "Macro success is the unweighted mean of the success rate of each category, so categories with few tasks count as much as large ones. Pooled success counts every scored attempt once.\n\n" +
+    table(
+      ["Model", "Variant", "Context", "Categories", "Macro success", "Pooled success"],
+      rows.map((o) => [o.model, o.variant, String(o.context), String(o.categories), percent(o.macro_success), percent(o.pooled_success)]),
+    );
+}
+
+function comparison(r: Report): string {
+  const rows = compare(r.rows);
+  if (!rows.length) return "";
+  let out = "## Variant comparison\n\n";
+  out += "Each variant is compared with the baseline on the tasks both ran. The difference is the mean change in per-task success, and the interval is a paired bootstrap over tasks. Decoding uses temperature 0, so repeats of one task are not independent and add no information. Lost tasks passed in the baseline and failed in the variant; gained tasks did the opposite.\n\n";
+  const list = (xs: string[]) => (xs.length ? xs.join(", ") : "none");
+  out += table(
+    ["Model", "Context", "Baseline", "Variant", "Tasks", "Difference", "95% paired interval", "Lost", "Gained"],
+    rows.map((c) => [
+      c.model, String(c.context), c.baseline, c.variant, String(c.tasks),
+      c.difference === null ? NA : `${c.difference >= 0 ? "+" : ""}${(c.difference * 100).toFixed(1)} points`,
+      c.paired_bootstrap_95 ? `${(c.paired_bootstrap_95[0] * 100).toFixed(1)} to ${(c.paired_bootstrap_95[1] * 100).toFixed(1)} points` : NA,
+      list(c.lost), list(c.gained),
+    ]),
+  );
+  return out;
 }
 
 function categories(r: Report, written: string[]): string {
@@ -115,10 +145,21 @@ function categories(r: Report, written: string[]): string {
   return out + plot(written, "category_heatmap.svg", "Success rate by category");
 }
 
+function excludedTable(r: Report): string {
+  if (!r.rows.some(isExcluded)) return "";
+  const detail = new Map<string, number>();
+  for (const row of r.rows.filter(isExcluded)) {
+    const key = `${text(row.failure_class)}\u0000${text(row.reason)}`;
+    detail.set(key, (detail.get(key) ?? 0) + 1);
+  }
+  return "Excluded attempts are not counted as failures. They say nothing about the model.\n\n" +
+    table(["Class", "Reason", "Attempts"], [...detail].sort().map(([k, n]) => [...k.split("\u0000"), String(n)]));
+}
+
 function failures(r: Report, written: string[]): string {
-  const out = "## Failure classes\n\n";
+  const out = "## Failure classes\n\n" + excludedTable(r);
   const totals = failureTotals(r.rows);
-  if (!totals.size) return `${out}No failed attempts.\n\n`;
+  if (!totals.size) return `${out}${r.rows.some(isExcluded) ? "No scored attempt failed." : "No failed attempts."}\n\n`;
   const classes = [...totals.keys()].sort();
   const rows = r.groups.map((g) => [
     label(r, g),
@@ -248,7 +289,7 @@ function judge(r: Report): string {
 function appendix(r: Report): string {
   let out = "## Failed attempts\n\n";
   if (!r.failed.length) return `${out}No failed attempts.\n`;
-  const total = r.rows.filter((x) => !isOne(x.passed) && !isOne(x.pending)).length;
+  const total = r.rows.filter((x) => !isOne(x.passed) && !isOne(x.pending) && !isExcluded(x)).length;
   out += `Showing ${r.failed.length} of ${total} failed attempts.\n\n`;
   const orNa = (s: string) => (s ? s : NA);
   for (const f of r.failed) {
@@ -262,7 +303,7 @@ function appendix(r: Report): string {
 
 export function render(r: Report, written: string[]): string {
   return [
-    header(r), headline(r, written), categories(r, written), failures(r, written), latency(r, written),
+    header(r), headline(r, written), comparison(r), categories(r, written), failures(r, written), latency(r, written),
     calls(r, written), memory(r, written), thermal(r, written), judge(r), appendix(r),
   ].join("");
 }

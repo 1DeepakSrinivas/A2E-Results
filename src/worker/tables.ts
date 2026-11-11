@@ -32,7 +32,8 @@ export const RUN_COLUMNS = cols(`
   template_ms:r tokenize_ms:r parse_ms:r validate_ms:r tool_ms:r tool_setup_ms:r wall_ms:r
   harness_other_ms:r harness_peak_bytes:i inference_peak_bytes:i combined_peak_bytes:i
   available_min_bytes:i cpu_time_ms:i minor_faults:i major_faults:i peak_temperature_c:r
-  throttled:t energy_j:r power_scope:t sample_count:i memory_exceeded:i`);
+  throttled:t energy_j:r power_scope:t sample_count:i memory_exceeded:i
+  milestone_score:r attempted_calls:i abstained:i expected_calls:i`);
 export const TURN_COLUMNS = cols(`
   run_id:t! idx:i! visible_tools:i template_ms:r tokenize_ms:r http_ms:r prefill_ms:r decode_ms:r
   prompt_tokens:i cached_tokens:i generated_tokens:i parse_ms:r parse_status:t! parse_error:t raw_text:t`);

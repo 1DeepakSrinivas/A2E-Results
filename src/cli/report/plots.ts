@@ -1,4 +1,4 @@
-import { column, isOne, percentile, type Row } from "../util";
+import { column, isExcluded, isOne, percentile, type Row } from "../util";
 import {
   groupLabel, groupRows, manyContexts, modelIndex, rowLabel, type Report,
 } from "./model";
@@ -40,7 +40,7 @@ export function categoryCounts(r: Report): Map<string, [number, number]> {
   const counts = new Map<string, [number, number]>();
   r.groups.forEach((g, gi) => {
     for (const row of groupRows(g, r.rows)) {
-      if (isOne(row.pending)) continue;
+      if (isOne(row.pending) || isExcluded(row)) continue;
       const key = `${row.category ?? ""}\u0000${gi}`;
       const c = counts.get(key) ?? [0, 0];
       c[1]++;
@@ -54,7 +54,7 @@ export function categoryCounts(r: Report): Map<string, [number, number]> {
 export function failureTotals(rows: Row[]): Map<string, number> {
   const totals = new Map<string, number>();
   for (const row of rows) {
-    if (typeof row.failure_class === "string") totals.set(row.failure_class, (totals.get(row.failure_class) ?? 0) + 1);
+    if (typeof row.failure_class === "string" && !isExcluded(row)) totals.set(row.failure_class, (totals.get(row.failure_class) ?? 0) + 1);
   }
   return totals;
 }
@@ -142,7 +142,7 @@ function failures(r: Report): string | null {
   };
   const counts = r.groups.map((g) => {
     const v = new Array<number>(classes.length + 1).fill(0);
-    for (const row of groupRows(g, r.rows)) if (typeof row.failure_class === "string") v[bucket(row.failure_class)]++;
+    for (const row of groupRows(g, r.rows)) if (typeof row.failure_class === "string" && !isExcluded(row)) v[bucket(row.failure_class)]++;
     return v;
   });
   const top_ = nice(Math.max(max(counts.map((v) => v.reduce((a, b) => a + b, 0))), 1), 5);

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { clusterInterval } from "../../src/cli/stats";
+import { clusterInterval, flips, pairedInterval } from "../../src/cli/stats";
 
 test("bootstrap matches the Rust implementation", () => {
   expect(clusterInterval([1, 0, 1, 1, 0.5])).toEqual([0.3, 1]);
@@ -11,4 +11,13 @@ test("bootstrap matches the Rust implementation", () => {
 
 test("needs two tasks", () => {
   expect(clusterInterval([1])).toBeNull();
+});
+
+test("paired interval is the bootstrap of per-task differences", () => {
+  expect(pairedInterval([0, 1, 0, 1, 1], [1, 1, 1, 0, 1])).toEqual(clusterInterval([1, 0, 1, -1, 0]));
+  expect(pairedInterval([1], [0])).toBeNull();
+});
+
+test("flips list tasks lost and gained", () => {
+  expect(flips(["a", "b", "c", "d"], [1, 1, 0, 0], [0, 1, 1, 0])).toEqual({ lost: ["a"], gained: ["c"] });
 });
