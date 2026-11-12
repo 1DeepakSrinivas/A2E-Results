@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { renderReport } from "./report-fixture";
 import { compare, summary } from "../../src/cli/summary";
+import { failureTotals } from "../../src/cli/report/plots";
 
 const row = (over: Record<string, unknown>) => ({
   study: "s", phase: "measured", state: "complete", category: "web", model: "m", variant: "autonomous",
@@ -52,4 +53,12 @@ test("a report of only infrastructure failures says no valid attempts", () => {
   expect(md).toContain("Excluded attempts");
   expect(md).not.toContain("0.0%");
   expect(md).toContain("No scored attempt failed.");
+});
+
+test("the runner failure classes no_tool_use and tool_error_abandoned count as scored failures", () => {
+  const rows = [
+    row({ passed: 0, status: "failed", failure_class: "no_tool_use" }),
+    row({ case_id: "c2", passed: 0, status: "failed", failure_class: "tool_error_abandoned" }),
+  ];
+  expect([...failureTotals(rows)]).toEqual([["no_tool_use", 1], ["tool_error_abandoned", 1]]);
 });

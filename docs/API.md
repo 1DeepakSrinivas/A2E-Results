@@ -58,7 +58,7 @@ The response to every write is `{ "id": "...", "inserted": <number of rows store
 
 ## Row fields
 
-Field names match the `runs`, `turns`, `tool_calls`, `checks`, `samples` and `model_loads` tables in `migrations/0001_schema.sql`. The rules are the same as in the local SQLite file.
+Field names match the `runs`, `turns`, `tool_calls`, `checks`, `samples` and `model_loads` tables in `migrations/0001_schema.sql`. The rules are the same as in the local SQLite file. Turns carry `leading_text`, the text before a tool call. Tool calls carry `output` and `output_truncated`, the tool result and whether it was cut.
 
 - Required fields on `run` are `id`, `study`, `job`, `attempt`, `state`, `phase`, `model`, `context`, `variant`, `variant_config`, `mode`, `repeat_index`, `case_id`, `category`, `split` and `trace`. All other fields may be left out or sent as null.
 - `state` must be `complete` or `interrupted`.

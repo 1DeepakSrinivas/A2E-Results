@@ -36,9 +36,9 @@ export const RUN_COLUMNS = cols(`
   milestone_score:r attempted_calls:i abstained:i expected_calls:i`);
 export const TURN_COLUMNS = cols(`
   run_id:t! idx:i! visible_tools:i template_ms:r tokenize_ms:r http_ms:r prefill_ms:r decode_ms:r
-  prompt_tokens:i cached_tokens:i generated_tokens:i parse_ms:r parse_status:t! parse_error:t raw_text:t`);
+  prompt_tokens:i cached_tokens:i generated_tokens:i parse_ms:r parse_status:t! leading_text:t parse_error:t raw_text:t`);
 export const TOOL_CALL_COLUMNS = cols(`
-  run_id:t! idx:i! turn:i! tool:t! arguments:j! valid:i! ok:i! validate_ms:r ms:r output_bytes:i error:t`);
+  run_id:t! idx:i! turn:i! tool:t! arguments:j! valid:i! ok:i! validate_ms:r ms:r output_bytes:i output:t output_truncated:i error:t`);
 export const CHECK_COLUMNS = cols(
   "run_id:t! idx:i! kind:t! label:t! passed:i! failure_class:t",
 );

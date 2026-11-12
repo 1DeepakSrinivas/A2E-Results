@@ -2,6 +2,7 @@ import { env, exports } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
 import schema1 from "../../migrations/0001_schema.sql?raw";
 import schema3 from "../../migrations/0003_scoring_fields.sql?raw";
+import schema5 from "../../migrations/0005_turn_call_text.sql?raw";
 
 const W = { authorization: "Bearer w-token", "content-type": "application/json" };
 const R = { authorization: "Bearer r-token", "content-type": "application/json" };
@@ -23,7 +24,7 @@ const run = (id: string, over: Record<string, unknown> = {}) => ({
 });
 
 beforeAll(async () => {
-  const statements = `${schema1}\n${schema3}`.split(/;\s*\n/).map((s) => s.trim()).filter(Boolean);
+  const statements = `${schema1}\n${schema3}\n${schema5}`.split(/;\s*\n/).map((s) => s.trim()).filter(Boolean);
   for (const sql of statements) await env.DB.prepare(sql).run();
   await call("PUT", "/v1/studies/s1", W, {
     definition: { suite: "t" },
@@ -44,8 +45,8 @@ describe("writes", () => {
   it("stores an attempt with children and is idempotent on retry", async () => {
     const payload = {
       run: run("r1"),
-      turns: [{ idx: 0, parse_status: "ok", raw_text: "hi" }],
-      tool_calls: [{ idx: 0, turn: 0, tool: "t", arguments: { a: 1 }, valid: true, ok: true }],
+      turns: [{ idx: 0, parse_status: "ok", raw_text: "hi", leading_text: "ok, calling" }],
+      tool_calls: [{ idx: 0, turn: 0, tool: "t", arguments: { a: 1 }, valid: true, ok: true, output: "42", output_truncated: false }],
       checks: [{ idx: 0, kind: "k", label: "l", passed: true }],
       samples: [{ idx: 0, t_ms: 1 }, { idx: 1, t_ms: 2 }],
     };
@@ -55,7 +56,9 @@ describe("writes", () => {
     const again = await call("POST", "/v1/runs", W, payload);
     expect(again.data.inserted).toBe(0);
     const calls = await call("GET", "/v1/tool_calls?run_id=r1", R);
-    expect(calls.data.rows[0]).toMatchObject({ valid: 1, ok: 1, arguments: '{"a":1}' });
+    expect(calls.data.rows[0]).toMatchObject({ valid: 1, ok: 1, arguments: '{"a":1}', output: "42", output_truncated: 0 });
+    const turns = await call("GET", "/v1/turns?run_id=r1", R);
+    expect(turns.data.rows[0]).toMatchObject({ leading_text: "ok, calling" });
     const samples = await call("GET", "/v1/samples?run_id=r1", R);
     expect(samples.data.rows).toHaveLength(2);
   });
