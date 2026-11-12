@@ -8,6 +8,9 @@ export interface Overall {
   categories: number;
   macro_success: number | null;
   pooled_success: number | null;
+  milestone_score: number | null;
+  abstention_rate: number | null;
+  attempted_per_expected: number | null;
 }
 
 export interface Comparison {
@@ -30,6 +33,13 @@ export interface GroupSummary {
   unscored: number;
   excluded: number;
   success_rate: number | null;
+  milestone_sum: number;
+  milestone_n: number;
+  milestone_score: number | null;
+  abstained: number;
+  abstain_n: number;
+  attempted_calls: number;
+  expected_calls: number;
   task_bootstrap_95: [number, number] | null;
   unique_tasks: number;
   retrieval_successes: number;
@@ -61,6 +71,12 @@ export function summary(rows: Row[]): {
     let excluded = 0;
     let calls = 0;
     let toolCalls = 0;
+    let milestoneSum = 0;
+    let milestoneN = 0;
+    let abstained = 0;
+    let abstainN = 0;
+    let attempted = 0;
+    let expected = 0;
     let retrieved = 0;
     let retrievalScored = 0;
     let peak: number | null = null;
@@ -75,6 +91,18 @@ export function summary(rows: Row[]): {
         if (pass) successes++;
         const id = r.case_id ?? "";
         perTask.set(id, [...(perTask.get(id) ?? []), pass ? 1 : 0]);
+        if (typeof r.milestone_score === "number") {
+          milestoneSum += r.milestone_score;
+          milestoneN++;
+        }
+        if (r.abstained === 0 || r.abstained === 1 || typeof r.abstained === "boolean") {
+          abstainN++;
+          if (isOne(r.abstained)) abstained++;
+        }
+        if (typeof r.attempted_calls === "number" && typeof r.expected_calls === "number") {
+          attempted += r.attempted_calls;
+          expected += r.expected_calls;
+        }
       }
       const status = r.status ?? "unknown";
       statuses[status] = (statuses[status] ?? 0) + 1;
@@ -99,6 +127,13 @@ export function summary(rows: Row[]): {
       unscored,
       excluded,
       success_rate: rs.length > unscored + excluded ? successes / (rs.length - unscored - excluded) : null,
+      milestone_sum: milestoneSum,
+      milestone_n: milestoneN,
+      milestone_score: milestoneN > 0 ? milestoneSum / milestoneN : null,
+      abstained,
+      abstain_n: abstainN,
+      attempted_calls: attempted,
+      expected_calls: expected,
       task_bootstrap_95: clusterInterval(rates),
       unique_tasks: rates.length,
       retrieval_successes: retrieved,
@@ -120,7 +155,7 @@ export function summary(rows: Row[]): {
   };
 }
 
-// Macro success (unweighted mean over categories) and pooled success per model, variant and context
+// Macro success (unweighted mean over categories), pooled success, mean milestone score, abstention rate and attempted calls per expected call, per model, variant and context
 export function overall(groups: GroupSummary[]): Overall[] {
   const map = new Map<string, GroupSummary[]>();
   for (const g of groups) {
@@ -132,11 +167,18 @@ export function overall(groups: GroupSummary[]): Overall[] {
     const scored = gs.reduce((a, g) => a + g.scored, 0);
     const passes = gs.reduce((a, g) => a + g.successes, 0);
     const rates = gs.flatMap((g) => (g.success_rate === null ? [] : [g.success_rate]));
+    const sum = (f: (g: GroupSummary) => number) => gs.reduce((a, g) => a + f(g), 0);
+    const milestoneN = sum((g) => g.milestone_n);
+    const expected = sum((g) => g.expected_calls);
+    const abstainN = sum((g) => g.abstain_n);
     return {
       model, variant, context,
       categories: rates.length,
       macro_success: mean(rates),
       pooled_success: scored > 0 ? passes / scored : null,
+      milestone_score: milestoneN > 0 ? sum((g) => g.milestone_sum) / milestoneN : null,
+      abstention_rate: abstainN > 0 ? sum((g) => g.abstained) / abstainN : null,
+      attempted_per_expected: expected > 0 ? sum((g) => g.attempted_calls) / expected : null,
     };
   });
 }
