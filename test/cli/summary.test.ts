@@ -53,3 +53,20 @@ test("a report of only infrastructure failures says no valid attempts", () => {
   expect(md).not.toContain("0.0%");
   expect(md).toContain("No scored attempt failed.");
 });
+
+test("the energy table shows joules and CPU seconds per success", () => {
+  const md = renderReport([
+    row({ energy_j: 10, cpu_time_ms: 2000, power_scope: "modeled: Joular" }),
+    row({ case_id: "c2", energy_j: 20, cpu_time_ms: 4000, power_scope: "modeled: Joular" }),
+  ]);
+  expect(md).toContain("Joules per success");
+  expect(md).toContain("CPU s per success");
+  expect(md).toContain("15.0");
+  expect(md).toContain("3.00");
+  expect(md).toContain("must not be compared with measured energy");
+});
+
+test("the energy table shows n/a per success when nothing passed", () => {
+  const md = renderReport([row({ passed: 0, status: "failed", energy_j: 10, cpu_time_ms: 2000 }), row({ case_id: "c2", passed: 0, status: "failed" })]);
+  expect(md).toContain("| m · autonomous | n/a | n/a | 10.0 | n/a | n/a | n/a |");
+});
