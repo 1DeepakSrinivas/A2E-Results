@@ -2,6 +2,7 @@ import { env, exports } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
 import schema1 from "../../migrations/0001_schema.sql?raw";
 import schema3 from "../../migrations/0003_scoring_fields.sql?raw";
+import power from "../../migrations/0004_power_modeled.sql?raw";
 
 const W = { authorization: "Bearer w-token", "content-type": "application/json" };
 const R = { authorization: "Bearer r-token", "content-type": "application/json" };
@@ -23,7 +24,7 @@ const run = (id: string, over: Record<string, unknown> = {}) => ({
 });
 
 beforeAll(async () => {
-  const statements = `${schema1}\n${schema3}`.split(/;\s*\n/).map((s) => s.trim()).filter(Boolean);
+  const statements = `${schema1}\n${schema3}\n${power}`.split(/;\s*\n/).map((s) => s.trim()).filter(Boolean);
   for (const sql of statements) await env.DB.prepare(sql).run();
   await call("PUT", "/v1/studies/s1", W, {
     definition: { suite: "t" },
@@ -111,6 +112,37 @@ describe("reads", () => {
     expect(view.status).toBe(200);
     expect(view.data.rows[0]).not.toHaveProperty("answer");
     expect(view.data.rows[0]).toHaveProperty("passed");
+  });
+});
+
+describe("power", () => {
+  it("keeps modeled and measured energy apart and leaves missing power null", async () => {
+    await call("PUT", "/v1/studies/pi", W, { definition: { device: "pi3bplus" } });
+    await call("PUT", "/v1/studies/mac", W, { definition: { device: "mac" } });
+    const scope = "modeled: Joular rbp3b+1.3 polynomial of whole-system CPU usage; not measured, error unknown on this unit";
+    const put = (id: string, study: string, over: Record<string, unknown>) =>
+      call("POST", "/v1/runs", W, { run: run(id, { study, ...over }) });
+    expect((await put("pw1", "pi", { energy_j: 10, power_scope: scope, cpu_time_ms: 2000 })).status).toBe(200);
+    await put("pw2", "pi", { energy_j: 20, power_scope: scope, cpu_time_ms: 4000 });
+    await put("pw3", "mac", { energy_j: 100, power_scope: "system", cpu_time_ms: 1000 });
+    await put("pw4", "mac", { status: "failed" });
+
+    const pi = await call("GET", "/v1/views/v_resources?study=pi", R);
+    expect(pi.data.rows).toHaveLength(1);
+    expect(pi.data.rows[0]).toMatchObject({
+      device: "pi3bplus", power_modeled: 1, successes: 2, joules_per_success: 15, cpu_seconds_per_success: 3,
+    });
+    const mac = await call("GET", "/v1/views/v_resources?study=mac", R);
+    expect(mac.data.rows[0]).toMatchObject({ device: "mac", power_modeled: 0, joules_per_success: 100 });
+
+    const none = await call("POST", "/v1/runs", W, { run: run("pw5", { study: "mac", job: "other", variant: "v2" }) });
+    expect(none.status).toBe(200);
+    const bare = await call("GET", "/v1/views/v_resources?study=mac", R);
+    const row = bare.data.rows.find((r: any) => r.variant === "v2");
+    expect(row.energy_j).toBeNull();
+    expect(row.joules_per_success).toBeNull();
+    const runs = await call("GET", "/v1/runs?study=mac&case_id=c1", R);
+    expect(runs.data.rows.find((r: any) => r.id === "pw5").energy_j).toBeNull();
   });
 });
 

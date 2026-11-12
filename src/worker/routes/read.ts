@@ -27,14 +27,14 @@ const VIEWS: Record<string, TableSpec> = {
   },
   v_category_success: { from: "v_category_success", filters: ["study"], order: [] },
   v_failures: { from: "v_failures", filters: ["study"], order: [] },
-  v_resources: { from: "v_resources", filters: ["study"], order: [] },
+  v_resources: { from: "v_resources", filters: ["study", "device", "power_modeled"], order: [] },
 };
 
 const LIGHT_RUN_COLUMNS = `id,study,job,attempt,state,phase,model,context,variant,mode,repeat_index,case_id,category,split,
   status,reason,failure_class,retrieval_success,model_calls,tool_invocations,valid_tool_calls,argument_errors,repairs,
   prompt_tokens,generated_tokens,cached_tokens,prefill_ms,decode_ms,http_ms,template_ms,tokenize_ms,parse_ms,validate_ms,
   tool_ms,tool_setup_ms,wall_ms,harness_other_ms,harness_peak_bytes,inference_peak_bytes,combined_peak_bytes,
-  available_min_bytes,cpu_time_ms,minor_faults,major_faults,peak_temperature_c,throttled,energy_j,power_scope,
+  available_min_bytes,cpu_time_ms,minor_faults,major_faults,peak_temperature_c,throttled,energy_j,power_scope,power_modeled,
   sample_count,memory_exceeded,verdict,provisional,pending,passed,trace`;
 
 const MAX_LIMIT = 1000;
