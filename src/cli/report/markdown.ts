@@ -245,22 +245,29 @@ function memory(r: Report, written: string[]): string {
 }
 
 function thermal(r: Report, written: string[]): string {
-  let out = "## Temperature and energy\n\nDevices without a thermal sensor or a power meter show n/a.\n\n";
+  let out = "## Temperature and energy\n\nDevices without a thermal sensor or a power meter show n/a. Energy marked modeled in the power scope is an estimate, not a measurement, and must not be compared with measured energy from another device.\n\n";
   const rows = r.groups.map((g) => {
     const x = groupRows(g, r.rows);
     const temps = column(x, "peak_temperature_c");
     const reported = x.filter((row) => typeof row.throttled === "string");
     const throttled = reported.filter((row) => row.throttled !== "" && row.throttled !== "0x0").length;
     const scope = x.find((row) => typeof row.power_scope === "string")?.power_scope ?? NA;
+    const energy = sum(column(x, "energy_j"));
+    const cpuMs = sum(column(x, "cpu_time_ms"));
     return [
       label(r, g),
       cell(temps.length ? Math.max(...temps) : null, 1),
       reported.length ? String(throttled) : NA,
       cell(mean(column(x, "energy_j")), 1),
+      cell(energy !== null && g.passes > 0 ? energy / g.passes : null, 1),
+      cell(cpuMs !== null && g.passes > 0 ? cpuMs / 1000 / g.passes : null, 2),
       scope,
     ];
   });
-  out += table(["Condition", "Peak °C", "Throttled attempts", "Mean energy J per attempt", "Power scope"], rows);
+  out += table(
+    ["Condition", "Peak °C", "Throttled attempts", "Mean energy J per attempt", "Joules per success", "CPU s per success", "Power scope"],
+    rows,
+  );
   if (r.timeline && written.includes("resource_timeline.svg")) {
     out += `![Resources over run ${r.timeline.runId}](plots/resource_timeline.svg)\n\n`;
   }

@@ -79,7 +79,7 @@ These need the read token.
 |---|---|
 | `GET /v1/studies/:id` | One study with its cases. |
 | `GET /v1/:table` | One page of `studies`, `cases`, `model_loads`, `runs`, `turns`, `tool_calls`, `checks`, `samples` or `judge_calls`. |
-| `GET /v1/views/:name` | `v_run_summary`, `v_category_success`, `v_failures` or `v_resources`. Add `light=1` to `v_run_summary` to leave out the long text columns. |
+| `GET /v1/views/:name` | `v_run_summary`, `v_category_success`, `v_failures` or `v_resources`. Add `light=1` to `v_run_summary` to leave out the long text columns. `v_resources` is grouped by `device` and `power_modeled` (filters: `study`, `device`, `power_modeled`) and has `successes`, `joules_per_success` and `cpu_seconds_per_success`, which are null when there is no energy, no CPU time or no success. |
 | `GET /v1/judge/pending` | Attempts that wait for a judge, with their case and tool calls. |
 | `GET /v1/judgments/:key` | A stored judgment, used as a cache. |
 | `POST /v1/judgments` | Stores a judgment for a run. |
@@ -87,3 +87,7 @@ These need the read token.
 | `PUT /v1/studies/:id/judge_config` | Fixes the judge settings of a study. A different value later gives 409. |
 
 List routes take equality filters such as `study`, `run_id` and `model`, a `limit` up to 1000, and an `after` cursor. A response has `rows` and `next`. When `next` is not null, send it back as `after` to get the next page.
+
+## Modeled power
+
+`power_scope` is free text. A value that starts with `modeled:` marks `energy_j` and `power_w` as modeled estimates (Raspberry Pi 3B+), and `runs.power_modeled` is 1 for those rows. Measured values (Mac) have `power_modeled` 0. Never pool or compare joules across the two; group by `device` or `power_modeled`. Missing power stays null and is never stored as zero.
