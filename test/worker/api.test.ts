@@ -63,6 +63,45 @@ describe("writes", () => {
     expect(samples.data.rows).toHaveLength(2);
   });
 
+  it("stores a truncated tool output flag and leaves the new text columns null when omitted", async () => {
+    await call("POST", "/v1/runs", W, {
+      run: run("t1"),
+      turns: [{ idx: 0, parse_status: "ok" }],
+      tool_calls: [
+        { idx: 0, turn: 0, tool: "t", arguments: {}, valid: true, ok: true, output: "cut", output_truncated: true },
+        { idx: 1, turn: 0, tool: "t", arguments: {}, valid: false, ok: false },
+      ],
+    });
+    const calls = await call("GET", "/v1/tool_calls?run_id=t1", R);
+    const [first, second] = calls.data.rows.sort((a: any, b: any) => a.idx - b.idx);
+    expect(first).toMatchObject({ output: "cut", output_truncated: 1 });
+    expect(second).toMatchObject({ output: null, output_truncated: null });
+    const turns = await call("GET", "/v1/turns?run_id=t1", R);
+    expect(turns.data.rows[0].leading_text).toBeNull();
+  });
+
+  it("stores an empty leading text and a long tool output unchanged", async () => {
+    const long = "x".repeat(50_000);
+    await call("POST", "/v1/runs", W, {
+      run: run("t2"),
+      turns: [{ idx: 0, parse_status: "ok", leading_text: "" }],
+      tool_calls: [{ idx: 0, turn: 0, tool: "t", arguments: {}, valid: true, ok: true, output: long }],
+    });
+    expect((await call("GET", "/v1/turns?run_id=t2", R)).data.rows[0].leading_text).toBe("");
+    expect((await call("GET", "/v1/tool_calls?run_id=t2", R)).data.rows[0].output).toBe(long);
+  });
+
+  it("rejects text columns of the wrong type and stores nothing for the attempt", async () => {
+    const badTurn = { run: run("t3"), turns: [{ idx: 0, parse_status: "ok", leading_text: 5 }] };
+    expect((await call("POST", "/v1/runs", W, badTurn)).status).toBe(400);
+    const badCall = {
+      run: run("t4"),
+      tool_calls: [{ idx: 0, turn: 0, tool: "t", arguments: {}, valid: true, ok: true, output: { a: 1 } }],
+    };
+    expect((await call("POST", "/v1/runs", W, badCall)).status).toBe(400);
+    expect((await call("GET", "/v1/runs?study=s1&case_id=c1", R)).data.rows.some((r: any) => ["t3", "t4"].includes(r.id))).toBe(false);
+  });
+
   it("rolls back the whole attempt when a child row violates a constraint", async () => {
     const bad = { run: run("r2"), samples: [{ idx: 0, t_ms: 1, load_id: "missing-load" }] };
     const response = await call("POST", "/v1/runs", W, bad);
