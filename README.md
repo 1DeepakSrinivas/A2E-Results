@@ -58,3 +58,13 @@ A judgment counts as provisional until you pass `--calibration FILE`, which hold
 
 - `bun run test` runs everything. The Worker tests run against a local D1 and the command line tests cover the judge, rubric, packet, bootstrap and report code.
 - `bun run typecheck` checks both programs.
+
+## Research report
+
+Run `bun run cli research-report --out reports/research` to generate one descriptive report with separate sections for the latest Mac filesystem, compute, and data/web studies. The newest Pi study is included; studies without scored model outcomes appear only in the coverage and infrastructure appendix. Pass `--studies ID,ID,...` to pin an explicit set of studies. Ambiguous prefixes are rejected.
+
+The command uses GET requests only. It writes `report.md`, `appendix.md`, SVG figures, `metrics.json`, and `snapshot.json`. The snapshot records exact study IDs, the extraction window, and inputs used by the report. API reads do not provide a transactional snapshot. Stored task definitions and selected tool outputs are included, so review the exported files before sharing them.
+
+Success gives equal weight to categories, then tasks within categories, with repeats averaged first. Failure composition counts scored attempts. Paired variant comparisons use shared tasks. Missing resource values remain unavailable, and execution time per success requires complete timing coverage. The appendix documents coverage, exclusions, intervals, and example selection. The existing single-study `report` command is unchanged.
+
+To regenerate the report without contacting the API, run `bun run cli research-report --snapshot reports/research/snapshot.json --out reports/research-rebuilt`. The original extraction timestamps are preserved.
