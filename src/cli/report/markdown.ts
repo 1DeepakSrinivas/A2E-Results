@@ -93,6 +93,17 @@ function macro(r: Report): string {
     table(
       ["Model", "Variant", "Context", "Categories", "Macro success", "Pooled success"],
       rows.map((o) => [o.model, o.variant, String(o.context), String(o.categories), percent(o.macro_success), percent(o.pooled_success)]),
+    ) + partialCredit(rows);
+}
+
+function partialCredit(rows: ReturnType<typeof overall>): string {
+  if (!rows.some((o) => o.milestone_score !== null)) return "";
+  return "Milestone score is the mean share of checks passed per scored attempt, so an attempt that did part of the work earns partial credit. Calling a forbidden tool or exceeding the call limit sets an attempt to zero. Abstention is the share of scored irrelevance and missing-parameter attempts where the model made no call. Calls per expected call is the attempted calls, including failed ones, divided by the calls the case expects.\n\n" +
+    table(
+      ["Model", "Variant", "Context", "Milestone score", "Abstention", "Calls per expected call"],
+      rows.map((o) => [
+        o.model, o.variant, String(o.context), percent(o.milestone_score), percent(o.abstention_rate), cell(o.attempted_per_expected, 2),
+      ]),
     );
 }
 
@@ -234,22 +245,49 @@ function memory(r: Report, written: string[]): string {
 }
 
 function thermal(r: Report, written: string[]): string {
-  let out = "## Temperature and energy\n\nDevices without a thermal sensor or a power meter show n/a.\n\n";
-  const rows = r.groups.map((g) => {
-    const x = groupRows(g, r.rows);
-    const temps = column(x, "peak_temperature_c");
-    const reported = x.filter((row) => typeof row.throttled === "string");
-    const throttled = reported.filter((row) => row.throttled !== "" && row.throttled !== "0x0").length;
-    const scope = x.find((row) => typeof row.power_scope === "string")?.power_scope ?? NA;
-    return [
-      label(r, g),
-      cell(temps.length ? Math.max(...temps) : null, 1),
-      reported.length ? String(throttled) : NA,
-      cell(mean(column(x, "energy_j")), 1),
-      scope,
-    ];
+  let out = "## Temperature and energy\n\n"
+    + "Modeled energy is an estimate. Compare energy only within the same power scope. Coverage shows how many attempts reported each reading. "
+    + "Per-success costs include available readings from failed attempts and require a reading for every success in the row.\n\n";
+  const rows = r.groups.flatMap((g) => {
+    const byScope = new Map<string | null, Row[]>();
+    for (const row of groupRows(g, r.rows)) {
+      const scope = typeof row.power_scope === "string" && row.power_scope ? row.power_scope : null;
+      const group = byScope.get(scope) ?? [];
+      group.push(row);
+      byScope.set(scope, group);
+    }
+    return [...byScope].map(([scope, attempts]) => {
+      const successes = attempts.filter((row) => isOne(row.passed) && !isOne(row.pending) && !isExcluded(row));
+      const temps = column(attempts, "peak_temperature_c");
+      const reported = attempts.filter((row) => typeof row.throttled === "string");
+      const throttled = reported.filter((row) => row.throttled !== "" && row.throttled !== "0x0").length;
+      const energy = column(attempts, "energy_j");
+      const cpuMs = column(attempts, "cpu_time_ms");
+      const perSuccess = (values: number[], field: string) => {
+        const total = sum(values);
+        return total !== null && successes.length && column(successes, field).length === successes.length
+          ? total / successes.length
+          : null;
+      };
+      const cpuMsPerSuccess = perSuccess(cpuMs, "cpu_time_ms");
+      return [
+        label(r, g),
+        cell(temps.length ? Math.max(...temps) : null, 1),
+        reported.length ? String(throttled) : NA,
+        cell(mean(energy), 1),
+        cell(perSuccess(energy, "energy_j"), 1),
+        cell(cpuMsPerSuccess === null ? null : cpuMsPerSuccess / 1000, 2),
+        `${energy.length}/${attempts.length}`,
+        `${cpuMs.length}/${attempts.length}`,
+        scope ?? NA,
+      ];
+    });
   });
-  out += table(["Condition", "Peak °C", "Throttled attempts", "Mean energy J per attempt", "Power scope"], rows);
+  out += table(
+    ["Condition", "Peak °C", "Throttled attempts", "Mean energy J per attempt", "Joules per success", "CPU s per success",
+      "Energy reported", "CPU time reported", "Power scope"],
+    rows,
+  );
   if (r.timeline && written.includes("resource_timeline.svg")) {
     out += `![Resources over run ${r.timeline.runId}](plots/resource_timeline.svg)\n\n`;
   }
