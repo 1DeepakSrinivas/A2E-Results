@@ -74,3 +74,50 @@ test("reports without scoring fields show no partial credit table", () => {
   expect(renderReport([row({})])).not.toContain("Milestone score");
   expect(summary([row({})]).overall[0].milestone_score).toBeNull();
 });
+
+test("a group carries its milestone mean, abstention counts and call totals", () => {
+  const rows = [
+    row({ milestone_score: 1, attempted_calls: 1, expected_calls: 1 }),
+    row({ case_id: "c2", passed: 0, status: "failed", milestone_score: 0, attempted_calls: 2, expected_calls: 1, abstained: true }),
+    row({ case_id: "c3", milestone_score: null, attempted_calls: null, expected_calls: null, abstained: 0 }),
+  ];
+  const [g] = summary(rows).groups;
+  expect(g).toMatchObject({
+    milestone_n: 2, milestone_sum: 1, milestone_score: 0.5,
+    abstained: 1, abstain_n: 2, attempted_calls: 3, expected_calls: 2,
+  });
+});
+
+test("a group with no scored attempt has no milestone score", () => {
+  const [g] = summary([row({ passed: 0, status: "infrastructure_failure", milestone_score: 1 })]).groups;
+  expect(g).toMatchObject({ milestone_n: 0, milestone_score: null, abstain_n: 0 });
+  const [o] = summary([row({ pending: 1, milestone_score: 1 })]).overall;
+  expect(o).toMatchObject({ milestone_score: null, abstention_rate: null, attempted_per_expected: null });
+});
+
+test("the overall milestone score pools attempts across categories, not category means", () => {
+  const rows = [
+    row({ category: "web", milestone_score: 1 }),
+    row({ category: "web", case_id: "c2", milestone_score: 1 }),
+    row({ category: "web", case_id: "c3", milestone_score: 1 }),
+    row({ category: "files", case_id: "c4", milestone_score: 0 }),
+  ];
+  const [o] = summary(rows).overall;
+  expect(o.milestone_score).toBe(0.75);
+});
+
+test("expected calls of zero give no calls per expected call", () => {
+  const [o] = summary([row({ attempted_calls: 2, expected_calls: 0 })]).overall;
+  expect(o.attempted_per_expected).toBeNull();
+});
+
+test("the partial credit table shows milestone, abstention and call ratio", () => {
+  const md = renderReport([
+    row({ milestone_score: 0.5, attempted_calls: 3, expected_calls: 2 }),
+    row({ case_id: "c2", category: "irrelevance", milestone_score: 1, attempted_calls: 0, expected_calls: 0, abstained: 1 }),
+  ]);
+  expect(md).toContain("Calls per expected call");
+  expect(md).toContain("75.0%");
+  expect(md).toContain("100.0%");
+  expect(md).toContain("1.50");
+});

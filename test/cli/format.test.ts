@@ -50,3 +50,11 @@ test("the results table has one row per group and leaves out the study id", () =
   expect(text.split("\n")).toHaveLength(3);
   expect(text).toContain("web       m1     autonomous  1024     1         1       100.0%   n/a        0");
 });
+
+test("the results table shows the milestone score and n/a when it is missing", () => {
+  const base = { study: "s", category: "web", phase: "measured", state: "complete" };
+  const scored = resultsTable(summary([{ ...attempt("m1", "c1", 0, 1000), ...base, milestone_score: 0.25 }]));
+  expect(scored).toContain("Milestone");
+  expect(scored).toContain("25.0%");
+  expect(resultsTable(summary([{ ...attempt("m1", "c1", 1, 1000), ...base }]))).toContain("n/a");
+});

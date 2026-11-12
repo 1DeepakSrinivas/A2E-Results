@@ -112,6 +112,21 @@ describe("reads", () => {
     expect(view.data.rows[0]).not.toHaveProperty("answer");
     expect(view.data.rows[0]).toHaveProperty("passed");
   });
+
+  it("keeps the scoring fields in the light summary view", async () => {
+    const scoring = { milestone_score: 0.5, attempted_calls: 3, abstained: false, expected_calls: 2 };
+    expect((await call("POST", "/v1/runs", W, { run: run("sc1", scoring) })).status).toBe(200);
+    const view = await call("GET", "/v1/views/v_run_summary?light=1&study=s1", R);
+    const row = view.data.rows.find((r: any) => r.id === "sc1");
+    expect(row).toMatchObject({ milestone_score: 0.5, attempted_calls: 3, abstained: 0, expected_calls: 2 });
+  });
+
+  it("stores null scoring fields when the runner leaves them out", async () => {
+    await call("POST", "/v1/runs", W, { run: run("sc2") });
+    const view = await call("GET", "/v1/views/v_run_summary?light=1&study=s1", R);
+    const row = view.data.rows.find((r: any) => r.id === "sc2");
+    expect(row).toMatchObject({ milestone_score: null, attempted_calls: null, abstained: null, expected_calls: null });
+  });
 });
 
 describe("judging", () => {
