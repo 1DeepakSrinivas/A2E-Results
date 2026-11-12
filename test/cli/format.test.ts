@@ -48,5 +48,5 @@ test("the results table has one row per group and leaves out the study id", () =
   const rows = [{ ...attempt("m1", "c1", 1, 1000), study: "s", category: "web", phase: "measured", state: "complete" }];
   const text = resultsTable(summary(rows));
   expect(text.split("\n")).toHaveLength(3);
-  expect(text).toContain("web       m1     autonomous  1024     1         1       100.0%   0");
+  expect(text).toContain("web       m1     autonomous  1024     1         1       100.0%   n/a        0");
 });

@@ -93,6 +93,17 @@ function macro(r: Report): string {
     table(
       ["Model", "Variant", "Context", "Categories", "Macro success", "Pooled success"],
       rows.map((o) => [o.model, o.variant, String(o.context), String(o.categories), percent(o.macro_success), percent(o.pooled_success)]),
+    ) + partialCredit(rows);
+}
+
+function partialCredit(rows: ReturnType<typeof overall>): string {
+  if (!rows.some((o) => o.milestone_score !== null)) return "";
+  return "Milestone score is the mean share of checks passed per scored attempt, so an attempt that did part of the work earns partial credit. Calling a forbidden tool or exceeding the call limit sets an attempt to zero. Abstention is the share of scored irrelevance and missing-parameter attempts where the model made no call. Calls per expected call is the attempted calls, including failed ones, divided by the calls the case expects.\n\n" +
+    table(
+      ["Model", "Variant", "Context", "Milestone score", "Abstention", "Calls per expected call"],
+      rows.map((o) => [
+        o.model, o.variant, String(o.context), percent(o.milestone_score), percent(o.abstention_rate), cell(o.attempted_per_expected, 2),
+      ]),
     );
 }
 

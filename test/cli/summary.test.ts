@@ -53,3 +53,24 @@ test("a report of only infrastructure failures says no valid attempts", () => {
   expect(md).not.toContain("0.0%");
   expect(md).toContain("No scored attempt failed.");
 });
+
+test("milestone score, abstention and attempted calls are averaged over scored attempts only", () => {
+  const rows = [
+    row({ milestone_score: 1, attempted_calls: 2, expected_calls: 2, abstained: null }),
+    row({ case_id: "c2", passed: 0, status: "failed", failure_class: "wrong_args", milestone_score: 0.5, attempted_calls: 3, expected_calls: 2 }),
+    row({ case_id: "c3", category: "irrelevance", passed: 1, milestone_score: 1, attempted_calls: 0, expected_calls: 0, abstained: 1 }),
+    row({ case_id: "c4", category: "irrelevance", passed: 0, status: "failed", milestone_score: 0, attempted_calls: 1, expected_calls: 0, abstained: 0 }),
+    row({ case_id: "c5", passed: 0, status: "infrastructure_failure", milestone_score: 0, attempted_calls: 9, expected_calls: 1 }),
+    row({ case_id: "c6", passed: 0, pending: 1, milestone_score: 0, attempted_calls: 9, expected_calls: 1 }),
+  ];
+  const [o] = summary(rows).overall;
+  expect(o.milestone_score).toBeCloseTo(2.5 / 4);
+  expect(o.abstention_rate).toBe(0.5);
+  expect(o.attempted_per_expected).toBe(6 / 4);
+  expect(renderReport(rows)).toContain("Milestone score");
+});
+
+test("reports without scoring fields show no partial credit table", () => {
+  expect(renderReport([row({})])).not.toContain("Milestone score");
+  expect(summary([row({})]).overall[0].milestone_score).toBeNull();
+});
