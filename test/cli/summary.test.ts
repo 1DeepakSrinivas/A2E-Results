@@ -138,12 +138,42 @@ test("the energy table shows joules and CPU seconds per success", () => {
   ]);
   expect(md).toContain("Joules per success");
   expect(md).toContain("CPU s per success");
-  expect(md).toContain("15.0");
-  expect(md).toContain("3.00");
-  expect(md).toContain("must not be compared with measured energy");
+  expect(md).toContain("| m · autonomous | n/a | n/a | 15.0 | 15.0 | 3.00 | 2/2 | 2/2 | modeled: Joular |");
 });
 
 test("the energy table shows n/a per success when nothing passed", () => {
-  const md = renderReport([row({ passed: 0, status: "failed", energy_j: 10, cpu_time_ms: 2000 }), row({ case_id: "c2", passed: 0, status: "failed" })]);
-  expect(md).toContain("| m · autonomous | n/a | n/a | 10.0 | n/a | n/a | n/a |");
+  const md = renderReport([
+    row({ passed: 0, status: "failed", energy_j: 10, cpu_time_ms: 2000 }),
+    row({ case_id: "c2", passed: 0, status: "failed" }),
+  ]);
+  expect(md).toContain("| m · autonomous | n/a | n/a | 10.0 | n/a | n/a | 1/2 | 1/2 | n/a |");
+});
+
+test("the energy table shows n/a per success for incomplete readings in the same scope", () => {
+  const md = renderReport([
+    row({ energy_j: 20, cpu_time_ms: 4000, power_scope: "system" }),
+    row({ case_id: "c2", power_scope: "system" }),
+    row({ variant: "energy-only", energy_j: 0, power_scope: "system" }),
+  ]);
+  expect(md).toContain("| m · autonomous | n/a | n/a | 20.0 | n/a | n/a | 1/2 | 1/2 | system |");
+  expect(md).toContain("| m · energy-only | n/a | n/a | 0.0 | 0.0 | n/a | 1/1 | 0/1 | system |");
+});
+
+test("an unavailable attempt does not hide a later modeled reading", () => {
+  const md = renderReport([
+    row({ power_scope: "unavailable" }),
+    row({ case_id: "c2", power_scope: "modeled: Joular", energy_j: 20, cpu_time_ms: 4000 }),
+  ]);
+  expect(md).toContain("| m · autonomous | n/a | n/a | n/a | n/a | n/a | 0/1 | 0/1 | unavailable |");
+  expect(md).toContain("| m · autonomous | n/a | n/a | 20.0 | 20.0 | 4.00 | 1/1 | 1/1 | modeled: Joular |");
+});
+
+test("the energy table reports modeled and measured power scopes separately", () => {
+  const md = renderReport([
+    row({ power_scope: "modeled: Joular", energy_j: 20, cpu_time_ms: 4000 }),
+    row({ case_id: "c2", power_scope: "meter", energy_j: 100, cpu_time_ms: 2000 }),
+    row({ case_id: "c3", power_scope: "meter", energy_j: 40, cpu_time_ms: 1000, passed: 0, status: "failed" }),
+  ]);
+  expect(md).toContain("| m · autonomous | n/a | n/a | 20.0 | 20.0 | 4.00 | 1/1 | 1/1 | modeled: Joular |");
+  expect(md).toContain("| m · autonomous | n/a | n/a | 70.0 | 140.0 | 3.00 | 2/2 | 2/2 | meter |");
 });

@@ -245,27 +245,47 @@ function memory(r: Report, written: string[]): string {
 }
 
 function thermal(r: Report, written: string[]): string {
-  let out = "## Temperature and energy\n\nDevices without a thermal sensor or a power meter show n/a. Energy marked modeled in the power scope is an estimate, not a measurement, and must not be compared with measured energy from another device.\n\n";
-  const rows = r.groups.map((g) => {
-    const x = groupRows(g, r.rows);
-    const temps = column(x, "peak_temperature_c");
-    const reported = x.filter((row) => typeof row.throttled === "string");
-    const throttled = reported.filter((row) => row.throttled !== "" && row.throttled !== "0x0").length;
-    const scope = x.find((row) => typeof row.power_scope === "string")?.power_scope ?? NA;
-    const energy = sum(column(x, "energy_j"));
-    const cpuMs = sum(column(x, "cpu_time_ms"));
-    return [
-      label(r, g),
-      cell(temps.length ? Math.max(...temps) : null, 1),
-      reported.length ? String(throttled) : NA,
-      cell(mean(column(x, "energy_j")), 1),
-      cell(energy !== null && g.passes > 0 ? energy / g.passes : null, 1),
-      cell(cpuMs !== null && g.passes > 0 ? cpuMs / 1000 / g.passes : null, 2),
-      scope,
-    ];
+  let out = "## Temperature and energy\n\n"
+    + "Modeled energy is an estimate. Compare energy only within the same power scope. Coverage shows how many attempts reported each reading. "
+    + "Per-success costs include available readings from failed attempts and require a reading for every success in the row.\n\n";
+  const rows = r.groups.flatMap((g) => {
+    const byScope = new Map<string | null, Row[]>();
+    for (const row of groupRows(g, r.rows)) {
+      const scope = typeof row.power_scope === "string" && row.power_scope ? row.power_scope : null;
+      const group = byScope.get(scope) ?? [];
+      group.push(row);
+      byScope.set(scope, group);
+    }
+    return [...byScope].map(([scope, attempts]) => {
+      const successes = attempts.filter((row) => isOne(row.passed) && !isOne(row.pending) && !isExcluded(row));
+      const temps = column(attempts, "peak_temperature_c");
+      const reported = attempts.filter((row) => typeof row.throttled === "string");
+      const throttled = reported.filter((row) => row.throttled !== "" && row.throttled !== "0x0").length;
+      const energy = column(attempts, "energy_j");
+      const cpuMs = column(attempts, "cpu_time_ms");
+      const perSuccess = (values: number[], field: string) => {
+        const total = sum(values);
+        return total !== null && successes.length && column(successes, field).length === successes.length
+          ? total / successes.length
+          : null;
+      };
+      const cpuMsPerSuccess = perSuccess(cpuMs, "cpu_time_ms");
+      return [
+        label(r, g),
+        cell(temps.length ? Math.max(...temps) : null, 1),
+        reported.length ? String(throttled) : NA,
+        cell(mean(energy), 1),
+        cell(perSuccess(energy, "energy_j"), 1),
+        cell(cpuMsPerSuccess === null ? null : cpuMsPerSuccess / 1000, 2),
+        `${energy.length}/${attempts.length}`,
+        `${cpuMs.length}/${attempts.length}`,
+        scope ?? NA,
+      ];
+    });
   });
   out += table(
-    ["Condition", "Peak °C", "Throttled attempts", "Mean energy J per attempt", "Joules per success", "CPU s per success", "Power scope"],
+    ["Condition", "Peak °C", "Throttled attempts", "Mean energy J per attempt", "Joules per success", "CPU s per success",
+      "Energy reported", "CPU time reported", "Power scope"],
     rows,
   );
   if (r.timeline && written.includes("resource_timeline.svg")) {

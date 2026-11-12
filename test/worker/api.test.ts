@@ -1,6 +1,7 @@
 import { env, exports } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
 import schema1 from "../../migrations/0001_schema.sql?raw";
+import schema2 from "../../migrations/0002_power_modeled.sql?raw";
 import schema3 from "../../migrations/0003_scoring_fields.sql?raw";
 import power from "../../migrations/0004_power_modeled.sql?raw";
 import schema5 from "../../migrations/0005_turn_call_text.sql?raw";
@@ -25,7 +26,7 @@ const run = (id: string, over: Record<string, unknown> = {}) => ({
 });
 
 beforeAll(async () => {
-  const statements = `${schema1}\n${schema3}\n${power}\n${schema5}`.split(/;\s*\n/).map((s) => s.trim()).filter(Boolean);
+  const statements = `${schema1}\n${schema2}\n${schema3}\n${power}\n${schema5}`.split(/;\s*\n/).map((s) => s.trim()).filter(Boolean);
   for (const sql of statements) await env.DB.prepare(sql).run();
   await call("PUT", "/v1/studies/s1", W, {
     definition: { suite: "t" },
@@ -46,7 +47,7 @@ describe("writes", () => {
   it("stores an attempt with children and is idempotent on retry", async () => {
     const payload = {
       run: run("r1"),
-      turns: [{ idx: 0, parse_status: "ok", raw_text: "hi", leading_text: "ok, calling" }],
+      turns: [{ idx: 0, parse_status: "ok", raw_text: "hi", leading_text: true }],
       tool_calls: [{ idx: 0, turn: 0, tool: "t", arguments: { a: 1 }, valid: true, ok: true, output: "42", output_truncated: false }],
       checks: [{ idx: 0, kind: "k", label: "l", passed: true }],
       samples: [{ idx: 0, t_ms: 1 }, { idx: 1, t_ms: 2 }],
@@ -59,12 +60,12 @@ describe("writes", () => {
     const calls = await call("GET", "/v1/tool_calls?run_id=r1", R);
     expect(calls.data.rows[0]).toMatchObject({ valid: 1, ok: 1, arguments: '{"a":1}', output: "42", output_truncated: 0 });
     const turns = await call("GET", "/v1/turns?run_id=r1", R);
-    expect(turns.data.rows[0]).toMatchObject({ leading_text: "ok, calling" });
+    expect(turns.data.rows[0]).toMatchObject({ leading_text: 1 });
     const samples = await call("GET", "/v1/samples?run_id=r1", R);
     expect(samples.data.rows).toHaveLength(2);
   });
 
-  it("stores a truncated tool output flag and leaves the new text columns null when omitted", async () => {
+  it("stores a truncated tool output flag and leaves omitted turn flags and tool output null", async () => {
     await call("POST", "/v1/runs", W, {
       run: run("t1"),
       turns: [{ idx: 0, parse_status: "ok" }],
@@ -81,19 +82,19 @@ describe("writes", () => {
     expect(turns.data.rows[0].leading_text).toBeNull();
   });
 
-  it("stores an empty leading text and a long tool output unchanged", async () => {
+  it("stores a false leading text flag and keeps long tool output unchanged", async () => {
     const long = "x".repeat(50_000);
     await call("POST", "/v1/runs", W, {
       run: run("t2"),
-      turns: [{ idx: 0, parse_status: "ok", leading_text: "" }],
+      turns: [{ idx: 0, parse_status: "ok", leading_text: false }],
       tool_calls: [{ idx: 0, turn: 0, tool: "t", arguments: {}, valid: true, ok: true, output: long }],
     });
-    expect((await call("GET", "/v1/turns?run_id=t2", R)).data.rows[0].leading_text).toBe("");
+    expect((await call("GET", "/v1/turns?run_id=t2", R)).data.rows[0].leading_text).toBe(0);
     expect((await call("GET", "/v1/tool_calls?run_id=t2", R)).data.rows[0].output).toBe(long);
   });
 
-  it("rejects text columns of the wrong type and stores nothing for the attempt", async () => {
-    const badTurn = { run: run("t3"), turns: [{ idx: 0, parse_status: "ok", leading_text: 5 }] };
+  it("rejects mistyped turn flags and tool output and stores nothing for the attempt", async () => {
+    const badTurn = { run: run("t3"), turns: [{ idx: 0, parse_status: "ok", leading_text: "ok, calling" }] };
     expect((await call("POST", "/v1/runs", W, badTurn)).status).toBe(400);
     const badCall = {
       run: run("t4"),
@@ -187,7 +188,8 @@ describe("power", () => {
     const pi = await call("GET", "/v1/views/v_resources?study=pi", R);
     expect(pi.data.rows).toHaveLength(1);
     expect(pi.data.rows[0]).toMatchObject({
-      device: "pi3bplus", power_modeled: 1, successes: 2, joules_per_success: 15, cpu_seconds_per_success: 3,
+      device: "pi3bplus", power_modeled: 1, successes: 2, energy_reported: 2, cpu_reported: 2,
+      joules_per_success: 15, cpu_seconds_per_success: 3,
     });
     const mac = await call("GET", "/v1/views/v_resources?study=mac", R);
     expect(mac.data.rows[0]).toMatchObject({ device: "mac", power_modeled: 0, joules_per_success: 100 });
@@ -200,6 +202,27 @@ describe("power", () => {
     expect(row.joules_per_success).toBeNull();
     const runs = await call("GET", "/v1/runs?study=mac&case_id=c1", R);
     expect(runs.data.rows.find((r: any) => r.id === "pw5").energy_j).toBeNull();
+  });
+
+  it("leaves each per-success cost null when a success lacks its reading", async () => {
+    const study = "power-coverage";
+    await call("PUT", `/v1/studies/${study}`, W, { definition: { device: "mac" } });
+    const put = (id: string, over: Record<string, unknown>) =>
+      call("POST", "/v1/runs", W, { run: run(id, { study, power_scope: "system", ...over }) });
+    expect((await put("pc1", { energy_j: 20, cpu_time_ms: 4000 })).status).toBe(200);
+    expect((await put("pc2", {})).status).toBe(200);
+    expect((await put("pc3", { variant: "energy-only", energy_j: 20 })).status).toBe(200);
+    expect((await put("pc4", { variant: "energy-only", energy_j: 0 })).status).toBe(200);
+
+    const view = await call("GET", `/v1/views/v_resources?study=${study}`, R);
+    expect(view.data.rows.find((r: any) => r.variant === "baseline")).toMatchObject({
+      successes: 2, energy_j: 20, energy_reported: 1, cpu_reported: 1,
+      joules_per_success: null, cpu_seconds_per_success: null,
+    });
+    expect(view.data.rows.find((r: any) => r.variant === "energy-only")).toMatchObject({
+      successes: 2, energy_reported: 2, cpu_reported: 0,
+      joules_per_success: 10, cpu_seconds_per_success: null,
+    });
   });
 });
 
