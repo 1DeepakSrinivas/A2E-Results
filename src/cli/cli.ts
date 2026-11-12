@@ -2,6 +2,7 @@
 import "./env";
 import { parseArgs } from "node:util";
 import { Client } from "./client";
+import { generateResearch } from "./research";
 import {
   exportCommand,
   importCommand,
@@ -19,6 +20,7 @@ const USAGE = `a2e-results [command] [options]
   results [--study ID] [--device D] [--json]   grouped success summary
   export --out DIR [--study ID] [--device D]   CSV of every attempt (one row per attempt)
   judge [--study ID] [--device D] [--calibration FILE] [--config judge.toml]
+  research-report [--studies ID,ID,... | --snapshot FILE] [--out DIR]   combined research report
   report [--study ID] [--device D] [--out DIR] [--run ID]
   judge-probe [--config judge.toml]    try each structured-output strategy once against the configured model
   import --db PATH                     one-time import of a local native.sqlite3 (needs WRITE_TOKEN)
@@ -33,6 +35,8 @@ async function main(argv: string[]) {
     args: rest,
     options: {
       study: { type: "string" },
+      studies: { type: "string" },
+      snapshot: { type: "string" },
       device: { type: "string" },
       suite: { type: "string" },
       split: { type: "string" },
@@ -64,6 +68,9 @@ async function main(argv: string[]) {
       return exportCommand(Client.fromEnv(), values);
     case "judge":
       return judgeCommand(Client.fromEnv(), { ...values, config });
+    case "research-report":
+      console.log(JSON.stringify(await generateResearch(values.snapshot ? undefined : Client.fromEnv(), values), null, 2));
+      return;
     case "report":
       return reportCommand(Client.fromEnv(), values);
     case "judge-probe":
