@@ -293,7 +293,9 @@ describe("edge diagnostics", () => {
       expect(await readFile(join(dir, "tasks.csv"), "utf8")).toContain(
         '"task"',
       );
-      expect(await readFile(first.report, "utf8")).toContain("BFCL");
+      expect(await readFile(first.report, "utf8")).toContain(
+        "[Tasks](tasks.csv)",
+      );
       const detail = await readFile(join(dir, "studies/study-1.md"), "utf8");
       expect(detail).toContain("unknown &lt;model&gt;");
       expect(detail).toContain("Architecture details are unavailable");

@@ -4,7 +4,6 @@ import type { Client } from "../client";
 import { compareTasks } from "../research/metrics";
 import type { Row } from "../util";
 import { architecture } from "./architecture";
-import { benchmarkComparison } from "./benchmarks";
 import { load, readSnapshot, type Snapshot } from "./data";
 import {
   attempt,
@@ -369,10 +368,7 @@ export async function renderDiagnostics(
   }
   const intro = `# Edge agent bottleneck report\n\n${overview.join("\n")}Completion is the median among timed successes. Memory combines harness and inference processes. Temperature is the measured device reading. Unavailable values indicate missing measurements or no successful attempts, as applicable.\n\n`;
   const exports = `## Download the data\n\n[Conditions](conditions.csv) · [Categories](categories.csv) · [Tasks](tasks.csv) · [Attempts](attempts.csv) · [Variant comparisons](variants.csv) · [Tool calls](tool-calls.csv) · [Checks](checks.csv) · [Turns](turns.csv) · [Samples](samples.csv) · [Model configuration](models.csv) · [Model and suite resource averages](resources.csv) · [Replay snapshot](snapshot.json)\n\n`;
-  await writeFile(
-    join(out, "report.md"),
-    intro + exports + benchmarkComparison,
-  );
+  await writeFile(join(out, "report.md"), intro + exports);
   await Promise.all([
     writeFile(join(out, "resources.csv"), csv(resourceRows)),
     writeFile(
