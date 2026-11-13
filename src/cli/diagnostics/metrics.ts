@@ -39,7 +39,7 @@ export const groups = <T>(xs: T[], key: (x: T) => string): [string, T[]][] => {
 export const condition = (r: Row) =>
   JSON.stringify([r.model, r.variant, r.context, r.mode]);
 export const conditionLabel = (r: Row) =>
-  `${r.model} / ${r.variant} / ${r.context} / ${r.mode ?? "unknown mode"}`;
+  `${r.model} / ${r.variant}${r.context ? ` / ${r.context}` : ""}${r.mode && r.mode !== r.variant ? ` (${r.mode})` : ""}`;
 
 export function latestMeasured(rows: Row[]): Row[] {
   const latest = new Map<string, Row>();

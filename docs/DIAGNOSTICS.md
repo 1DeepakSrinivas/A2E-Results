@@ -19,11 +19,13 @@ observed workload cost, not an estimate of retry-until-success latency.
 
 Deadline curves average binary completion-within-deadline outcomes within tasks,
 then across tasks. Missing completion times are excluded from deadline denominators.
-The overview reports timed-success coverage. Small-sample p95 values are descriptive.
+The conditions CSV includes timed-success coverage. Small-sample p95 values are descriptive.
 Repeated deterministic runs do not establish independent-trial pass^k reliability.
 
-Timing stacks use only complete components whose sum agrees with wall time within
-2% or 1 ms. HTTP includes prefill and decode. The separate inference table uses
+The timing matrix uses complete components whose sum agrees with wall time within
+2% or 1 ms. Shares divide by the recorded component total and average repeats
+within tasks before averaging tasks. Model requests include prefill and decode.
+The inference fields in `conditions.csv` use
 complete paired prefill/decode/HTTP observations; HTTP residual includes both
 transport and unclassified server work. Prefill throughput uses prompt tokens
 minus cached tokens. Decode throughput uses generated tokens divided by decode
@@ -85,5 +87,5 @@ errors rather than labeling an incomplete download as missing telemetry.
 Run `bun run typecheck` and `bun run test`. Regression tests cover missing data,
 nonuniform sampling, long gaps, unequal repeats, simultaneous memory peaks,
 non-execution records, retry selection, energy provenance, offline snapshot replay,
-PDF generation, and Back navigation. Generated files are not source files and need
+SVG generation, CSV exports, and Back navigation. Generated files are not source files and need
 not be committed.
