@@ -1,3 +1,5 @@
+import { renderDiagnostics } from "../diagnostics";
+import { enrich } from "../diagnostics/data";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Client } from "../client";
@@ -61,7 +63,7 @@ export async function generateResearch(client: Client | undefined, options: {
         throw new Error("A read client is required without --snapshot");
     const started = new Date().toISOString();
     const selected = chooseStudies(await client.all("/v1/studies"), options.studies?.split(",").map(s => s.trim()).filter(Boolean));
-    const data = await mapLimit(selected, async (s): Promise<StudyData> => {
+    const baseData = await mapLimit(selected, async (s): Promise<StudyData> => {
         const [rows, cases, loads] = await Promise.all([
             client.all("/v1/views/v_run_summary", { study: s.id, light: 1 }), client.all("/v1/cases", { study: s.id }), client.all("/v1/model_loads", { study: s.id }),
         ]);
@@ -69,6 +71,7 @@ export async function generateResearch(client: Client | undefined, options: {
         validate(rows, checks);
         return { id: s.id, definition: JSON.parse(s.definition), created: s.created_at, rows, checks, cases, loads };
     });
+    const data = await enrich(client, baseData);
     const main = data.filter(s => s.rows.some(eligible));
     const examples = selectExamples(main);
     const details = await mapLimit(examples, async (r) => ({ run: r, calls: await client.all("/v1/tool_calls", { run_id: r.id }) }));
@@ -83,8 +86,9 @@ export async function renderResearch(data: StudyData[], details: {
     const main = data.filter(s => s.rows.some(eligible)), infrastructure = data.filter(s => !s.rows.some(eligible));
     const out = directory ?? join("reports", `research-${started.replace(/[:.]/g, "-")}`);
     await mkdir(join(out, "plots"), { recursive: true });
+    await renderDiagnostics({ version: 1, studies: data, started, finished }, { out: join(out, "diagnostics") });
     let report = "# Small-model tool-task results\n\n";
-    report += "This report describes recorded failure patterns, reliability, and execution cost. Suite results are presented separately.\n\n";
+    report += "[Edge bottleneck report with task completion, memory, temperature and architecture](diagnostics/report.md).\n\nThis report describes recorded failure patterns, reliability, and execution cost. Suite results are presented separately.\n\n";
     report += `Read-only extraction started ${started} and finished ${finished}. API reads are paginated and do not provide a transactional snapshot. Exact study IDs and extracted inputs are retained in snapshot.json.\n\n`;
     report += table(["Suite", "Device", "Tasks scored", "Scored", "Pending", "Excluded / interrupted"], data.map(s => {
         const measured = s.rows.filter(r => r.phase === "measured");

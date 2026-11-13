@@ -2,6 +2,7 @@
 import "./env";
 import { parseArgs } from "node:util";
 import { Client } from "./client";
+import { generateDiagnostics } from "./diagnostics";
 import { generateResearch } from "./research";
 import {
   exportCommand,
@@ -20,6 +21,7 @@ const USAGE = `a2e-results [command] [options]
   results [--study ID] [--device D] [--json]   grouped success summary
   export --out DIR [--study ID] [--device D]   CSV of every attempt (one row per attempt)
   judge [--study ID] [--device D] [--calibration FILE] [--config judge.toml]
+  diagnose [--studies ID,ID | --snapshot FILE] [--model M] [--variant V] [--category C] [--task T] [--baseline V] [--out DIR]   edge bottleneck report
   research-report [--studies ID,ID,... | --snapshot FILE] [--out DIR]   combined research report
   report [--study ID] [--device D] [--out DIR] [--run ID]
   judge-probe [--config judge.toml]    try each structured-output strategy once against the configured model
@@ -37,6 +39,10 @@ async function main(argv: string[]) {
       study: { type: "string" },
       studies: { type: "string" },
       snapshot: { type: "string" },
+      variant: { type: "string" },
+      category: { type: "string" },
+      task: { type: "string" },
+      baseline: { type: "string" },
       device: { type: "string" },
       suite: { type: "string" },
       split: { type: "string" },
@@ -68,8 +74,29 @@ async function main(argv: string[]) {
       return exportCommand(Client.fromEnv(), values);
     case "judge":
       return judgeCommand(Client.fromEnv(), { ...values, config });
+    case "diagnose":
+      console.log(
+        JSON.stringify(
+          await generateDiagnostics(
+            values.snapshot ? undefined : Client.fromEnv(),
+            values,
+          ),
+          null,
+          2,
+        ),
+      );
+      return;
     case "research-report":
-      console.log(JSON.stringify(await generateResearch(values.snapshot ? undefined : Client.fromEnv(), values), null, 2));
+      console.log(
+        JSON.stringify(
+          await generateResearch(
+            values.snapshot ? undefined : Client.fromEnv(),
+            values,
+          ),
+          null,
+          2,
+        ),
+      );
       return;
     case "report":
       return reportCommand(Client.fromEnv(), values);

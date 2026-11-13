@@ -1,0 +1,89 @@
+# Edge diagnostic metrics
+
+The report treats model, harness variant, context, device, and task as experimental
+conditions. It does not infer a hardware bottleneck from an architecture label or
+a correlation alone.
+
+## Outcomes and time
+
+The latest attempt for a job is selected before filtering the measured phase.
+Warm-up is excluded. Interrupted and infrastructure outcomes remain visible but
+do not enter task success rates. Pending judgments are not failures. Zero-duration
+legacy records do not establish execution speed. Execution resource summaries
+include valid measurements from unsuccessful attempts.
+
+Completion quantiles use timed successful attempts. Failure latency uses failed
+attempts. Total seconds per success divides all recorded known-outcome time by
+success count, and is unavailable for missing times or zero successes. It is an
+observed workload cost, not an estimate of retry-until-success latency.
+
+Deadline curves average binary completion-within-deadline outcomes within tasks,
+then across tasks. Missing completion times are excluded from deadline denominators.
+The overview reports timed-success coverage. Small-sample p95 values are descriptive.
+Repeated deterministic runs do not establish independent-trial pass^k reliability.
+
+Timing stacks use only complete components whose sum agrees with wall time within
+2% or 1 ms. HTTP includes prefill and decode. The separate inference table uses
+complete paired prefill/decode/HTTP observations; HTTP residual includes both
+transport and unclassified server work. Prefill throughput uses prompt tokens
+minus cached tokens. Decode throughput uses generated tokens divided by decode
+time. Neither is time to first token. Cross-model token rates also depend on the
+tokenizer and output content.
+
+## Resources
+
+Time means use trapezoidal integration over adjacent valid samples. Intervals
+longer than the greater of 1 second or three configured sampling intervals are
+excluded, as are intervals crossing missing readings. Means describe observed
+intervals; coverage is observed duration divided by wall time. Single samples
+provide peaks but no time average. Duplicate timestamps add no duration. Missing
+sampling configuration defaults to 500 ms for gap detection.
+
+Task-balanced means average repeats within a task before averaging tasks. A model
+summary averages its selected conditions equally; the suite summary averages all
+selected conditions equally. Both retain the device/study boundary. Different
+coverage can still make comparisons misleading; inspect the condition tables.
+
+Memory is sampled process RSS in MiB. The combined series requires both process
+readings at the same time. The combined peak never sums independent process peaks.
+Mean task peak, p95 attempt peak, maximum peak, and mean memory over time are distinct.
+Existing stored peaks remain usable without the underlying samples.
+
+Temperature is the device sensor during execution, not model temperature. First and
+last samples may not coincide with exact task boundaries. Mean temperature change
+uses those observed endpoints. Sensor identity, ambient conditions, cooling and run
+order are not fully recorded in older data. Do not infer causal throttling from a
+high temperature. Raw platform throttle flags appear in task details; historical
+flags must not be counted as current throttling time.
+
+Measured and modeled energy are separate. Aggregates require complete coverage
+and one power scope. A per-success value is reported only when the entire selected
+population has that source and scope. CPU time does not substitute for measured
+energy. Missing energy provenance is not assumed measured.
+
+## Architecture and causal tests
+
+Reference profiles cover the recorded FunctionGemma 270M, Qwen3 0.6B and LFM2.5
+1.2B Instruct identifiers. Unknown models still produce reports with an unavailable
+profile. Publisher references do not verify the local binary. The report retains
+artifact hash, revision, source, quantization, adapter, threads and offload settings.
+
+Useful follow-up experiments include fixed-task context sweeps, fixed-token
+prefill/decode measurements, matched harness variants, controlled starting
+temperatures, randomized task order, and sustained workloads. Memory bandwidth,
+true first-token timing, and current throttled duration require additional
+instrumentation. Do not substitute a golden call sequence for semantic correctness
+when alternative valid execution paths exist.
+
+## Compatibility and validation
+
+This feature changes no database schemas or uploads. Optional sample, turn and call
+arrays are additive to snapshots. Existing research v1 snapshots remain accepted.
+Live reads use existing paginated endpoints. Reports fail visibly on retrieval
+errors rather than labeling an incomplete download as missing telemetry.
+
+Run `bun run typecheck` and `bun run test`. Regression tests cover missing data,
+nonuniform sampling, long gaps, unequal repeats, simultaneous memory peaks,
+non-execution records, retry selection, energy provenance, offline snapshot replay,
+PDF generation, and Back navigation. Generated files are not source files and need
+not be committed.

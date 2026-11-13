@@ -173,7 +173,7 @@ function failures(r: Report): string | null {
 
 function latency(r: Report): string | null {
   const stats = r.groups.map((g) => {
-    const w = column(groupRows(g, r.rows), "wall_ms");
+    const w = column(groupRows(g, r.rows).filter(r => isOne(r.passed) && !isOne(r.pending) && !isExcluded(r)), "wall_ms").filter(v => v > 0);
     return [percentile(w, 0.5), percentile(w, 0.95)] as const;
   });
   if (stats.every(([a]) => a === null)) return null;
@@ -181,7 +181,7 @@ function latency(r: Report): string | null {
   const left = max(r.groups.map((g) => textWidth(rowLabel(r, g), 11))) + 32;
   const [top, rh, plotW] = [74, 34, 420];
   const s = new Svg(left + plotW + 90, top + r.groups.length * rh + 40);
-  s.title("Wall time per attempt", "Median (solid) and 95th percentile (light), seconds");
+  s.title("Successful task completion time", "Median (solid) and 95th percentile (light), seconds; successful attempts only");
   s.legend(20, 62, modelLegend(r));
   r.groups.forEach((g, gi) => {
     const y = top + gi * rh;
