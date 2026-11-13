@@ -87,8 +87,9 @@ prefixes must be unambiguous. `--snapshot` works offline and accepts existing
 research v1 snapshots as well as diagnostic v2 snapshots. No database migration,
 re-upload, or new scoring run is required.
 
-The overview shows completion time, memory, and temperature for each model and
-variant, grouped by suite and device. Each study page includes task category
+The overview shows passed, failed, and excluded attempts, plus time, memory, and
+temperature for each model and variant. The time chart shows separate medians
+for successful completions and failed attempts. Each study page includes task category
 summaries, a timing matrix, matched variant changes, and links to task matrices.
 
 Use the CSV files for per-task metrics, individual attempts, timing, resource

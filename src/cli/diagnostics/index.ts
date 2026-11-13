@@ -81,6 +81,16 @@ function failureClass(r: Attempt): string {
   return r.failure_class || r.reason || r.status || "unclassified";
 }
 
+function outcomeReason(r: Attempt): string {
+  if (r.reason === "cache_reset_failed") return "Inference cache reset failed";
+  if (
+    typeof r.reason === "string" &&
+    /\btimed out\b|\btimeout\b/i.test(r.reason)
+  )
+    return "Timed out";
+  return r.reason || failureClass(r);
+}
+
 export interface Options {
   studies?: string;
   study?: string;
@@ -149,6 +159,7 @@ export async function renderDiagnostics(
     const total = summarize(rows);
     const gs = groups(rows, condition);
     const summaryRows: unknown[][] = [];
+    const outcomeReasons: unknown[][] = [];
     const categories = groups(rows, (r) => r.category || "uncategorized");
     const categorySummary: unknown[][] = [];
     const changes: VariantChange[] = [];
@@ -178,12 +189,28 @@ export async function renderDiagnostics(
       metrics.push({ ...settings, ...m });
       summaryRows.push([
         conditionLabel(rs[0]),
-        `${m.successes}/${m.scored}`,
-        sec(m.completion.medianMs),
+        `${m.successes} / ${m.failures} / ${m.excluded}`,
+        m.pending + m.unknown ? `${m.pending} / ${m.unknown}` : "—",
+        m.successes === 0 ? "No passes" : sec(m.completion.medianMs),
+        m.failures === 0 ? "No failures" : sec(m.failureMedianMs),
         mib(m.resources.combined_bytes.mean),
         mib(m.resources.combined_bytes.maxPeak),
         num(m.resources.temperature_c.mean),
       ]);
+      const unsuccessful = rs.filter(
+        (r) => r.outcome === "failed" || r.outcome === "excluded",
+      );
+      for (const [, matching] of groups(unsuccessful, (r) =>
+        JSON.stringify([r.outcome, outcomeReason(r)]),
+      )) {
+        const r = matching[0];
+        outcomeReasons.push([
+          conditionLabel(r),
+          r.outcome === "excluded" ? "Excluded" : "Failed",
+          outcomeReason(r),
+          matching.length,
+        ]);
+      }
       for (const [category, cs] of groups(
         rs,
         (r) => r.category || "uncategorized",
@@ -258,8 +285,10 @@ export async function renderDiagnostics(
       ? table(
           [
             "Model / variant / context",
-            "Passed / scored",
+            "Passed / failed / excluded",
+            "Pending / unknown",
             "Median completion (s)",
+            "Median failed attempt (s)",
             "Avg. memory (MiB)",
             "Peak memory (MiB)",
             "Avg. temp. (°C)",
@@ -284,6 +313,13 @@ export async function renderDiagnostics(
               rs.length,
               sec(summarize(rs).failureMedianMs),
             ]),
+        );
+    if (outcomeReasons.length)
+      body +=
+        "## Failed and excluded attempts by model\n\n" +
+        table(
+          ["Model / variant / context", "Outcome", "Reason", "Attempts"],
+          outcomeReasons,
         );
     if (categorySummary.length)
       body +=
@@ -366,7 +402,7 @@ export async function renderDiagnostics(
     }
     await writeFile(join(out, "studies", `study-${serial}.md`), body);
   }
-  const intro = `# Edge agent bottleneck report\n\n${overview.join("\n")}Completion is the median among timed successes. Memory combines harness and inference processes. Temperature is the measured device reading. Unavailable values indicate missing measurements or no successful attempts, as applicable.\n\n`;
+  const intro = `# Edge agent bottleneck report\n\n${overview.join("\n")}Completion is the median among timed successes. Failed and excluded attempts remain visible in the outcome counts. Excluded attempts include infrastructure failures and interruptions. See study details for reasons by model. Memory combines harness and inference processes. Temperature is the measured device reading.\n\n`;
   const exports = `## Download the data\n\n[Conditions](conditions.csv) · [Categories](categories.csv) · [Tasks](tasks.csv) · [Attempts](attempts.csv) · [Variant comparisons](variants.csv) · [Tool calls](tool-calls.csv) · [Checks](checks.csv) · [Turns](turns.csv) · [Samples](samples.csv) · [Model configuration](models.csv) · [Model and suite resource averages](resources.csv) · [Replay snapshot](snapshot.json)\n\n`;
   await writeFile(join(out, "report.md"), intro + exports);
   await Promise.all([

@@ -6,6 +6,7 @@ import {
   series,
   nice,
   axis,
+  compact,
   textWidth,
   ramp,
   onRamp,
@@ -29,6 +30,76 @@ export interface VariantChange {
   shared: number;
 }
 
+function attemptTimePlot(
+  title: string,
+  labels: string[],
+  stats: ReturnType<typeof summarize>[],
+  left: number,
+): string {
+  const series = [
+    {
+      label: "Completed successfully",
+      color: "#2166ac",
+      ms: (m: ReturnType<typeof summarize>) => m.completion.medianMs,
+    },
+    {
+      label: "Ended in failure",
+      color: "#a34b1c",
+      ms: (m: ReturnType<typeof summarize>) => m.failureMedianMs,
+    },
+  ];
+  const top = nice(
+    Math.max(
+      1,
+      ...stats.flatMap((m) => series.map((s) => (s.ms(m) ?? 0) / 1000)),
+    ),
+    5,
+  );
+  const width = 420;
+  const bottom = 82 + labels.length * 48;
+  const chart = new Svg(left + width + 320, bottom + 45);
+  chart.title(
+    `Time to completion or failure: ${title}`,
+    "Median seconds among attempts with timing. Excluded attempts are counted in the report table.",
+  );
+  chart.legend(
+    20,
+    64,
+    series.map((s) => [s.color, s.label]),
+  );
+  for (const tick of axis(top, 5)) {
+    const x = left + (tick / top) * width;
+    chart.line(x, 77, x, bottom, GRID, 1);
+    chart.text(x, bottom + 18, compact(tick), 10, "middle", INK2);
+  }
+  stats.forEach((m, i) => {
+    const y = 82 + i * 48;
+    chart.text(left - 10, y + 18, labels[i], 11, "end", INK);
+    series.forEach((s, j) => {
+      const ms = s.ms(m);
+      const barY = y + j * 17;
+      if (ms !== null)
+        chart.rowBar(left, barY, (ms / 1000 / top) * width, 12, s.color, 1);
+      const missing =
+        j === 0 && m.successes === 0
+          ? "No passes"
+          : j === 1 && m.failures === 0
+            ? "No failures"
+            : "Timing unavailable";
+      chart.text(
+        left + width + 10,
+        barY + 10,
+        `${s.label}: ${ms === null ? missing : `${(ms / 1000).toFixed(2)} s`}`,
+        11,
+        "start",
+        s.color,
+      );
+    });
+  });
+  chart.text(left + width / 2, bottom + 37, "Seconds", 11, "middle", INK);
+  return chart.finish("Median time to completion or failure");
+}
+
 export function plots(
   s: Study,
   rows: Attempt[],
@@ -39,16 +110,15 @@ export function plots(
   const labels = gs.map(([, rs]) => conditionLabel(rs[0]));
   const left = Math.max(180, ...labels.map((l) => textWidth(l, 11) + 28));
   const output: [string, string][] = [];
+  const stats = gs.map(([, rs]) => summarize(rs));
+  if (gs.length) {
+    const title = `${s.definition.suite?.name ?? s.id} (${s.definition.device ?? "unknown device"})`;
+    output.push([
+      `${prefix}-completion.svg`,
+      attemptTimePlot(title, labels, stats, left),
+    ]);
+  }
   for (const spec of [
-    {
-      name: "completion",
-      title: "Time to task completion",
-      unit: "seconds",
-      get: (m: ReturnType<typeof summarize>) =>
-        m.completion.medianMs === null ? null : m.completion.medianMs / 1000,
-      note: "Median of successful attempts only; n = timed successes. Failures are reported separately.",
-      count: (m: ReturnType<typeof summarize>) => m.completion.timed,
-    },
     {
       name: "memory",
       title: "Average memory during task execution",
@@ -83,8 +153,7 @@ export function plots(
         m.resources.temperature_c.tasks,
     },
   ]) {
-    const stats = gs.map(([, rs]) => summarize(rs)),
-      values = stats.map(spec.get);
+    const values = stats.map(spec.get);
     if (values.every((v) => v === null)) continue;
     const top = nice(
       Math.max(1, ...values.filter((x): x is number => x !== null)),

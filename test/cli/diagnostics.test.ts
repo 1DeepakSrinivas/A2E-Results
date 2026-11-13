@@ -237,6 +237,21 @@ describe("edge diagnostics", () => {
           passed: 0,
           status: "timeout",
         }),
+        row("c", {
+          model: "no-passes",
+          passed: 0,
+          status: "resource_limit",
+          failure_class: "resource_limit",
+          reason: "request operation timed out",
+          wall_ms: 300000,
+        }),
+        row("d", {
+          model: "no-passes",
+          passed: 0,
+          status: "infrastructure_failure",
+          reason: "cache_reset_failed",
+          wall_ms: 0,
+        }),
       ]);
       const client = {
         all: async (path: string) => {
@@ -249,6 +264,17 @@ describe("edge diagnostics", () => {
       const result = await generate(client, { study: "s", out: dir });
       const contents = await readFile(result.report, "utf8");
       expect(contents).toContain("Median completion (s)");
+      expect(contents).toContain("no-passes / autonomous / 2048 | 0 / 1 / 1");
+      expect(contents).toContain("No passes | 300.00");
+      const detail = await readFile(join(dir, "studies/study-1.md"), "utf8");
+      expect(detail).toContain("Excluded | Inference cache reset failed | 1");
+      expect(detail).toContain("Failed | Timed out | 1");
+      const timePlot = await readFile(
+        join(dir, "plots/study-1-completion.svg"),
+        "utf8",
+      );
+      expect(timePlot).toContain("Completed successfully: No passes");
+      expect(timePlot).toContain("Ended in failure: 300.00 s");
       expect(contents).not.toContain("resource_timeline");
       expect(await readdir(dir)).not.toContain("legacy-report.md");
       expect(
