@@ -11,7 +11,7 @@ export const series = (i: number) => SERIES[i % SERIES.length];
 const f1 = (n: number) => n.toFixed(1);
 
 function escape(s: string): string {
-  return s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+  return s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 }
 
 export function ramp(v: number): string {

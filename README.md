@@ -68,3 +68,59 @@ The command uses GET requests only. It writes `report.md`, `appendix.md`, SVG fi
 Success gives equal weight to categories, then tasks within categories, with repeats averaged first. Failure composition counts scored attempts. Paired variant comparisons use shared tasks. Missing resource values remain unavailable, and execution time per success requires complete timing coverage. The appendix documents coverage, exclusions, intervals, and example selection. The existing single-study `report` command is unchanged.
 
 To regenerate the report without contacting the API, run `bun run cli research-report --snapshot reports/research/snapshot.json --out reports/research-rebuilt`. The original extraction timestamps are preserved.
+
+## Diagnose agents at the edge
+
+`diagnose` produces static Markdown reports and vector SVG/PDF figures. It explains
+execution costs and task failures rather than ranking a best model.
+
+```sh
+bun run cli diagnose --studies STUDY_ID,OTHER_STUDY_ID --out reports/edge
+bun run cli diagnose --snapshot reports/research-review/snapshot.json --out reports/edge-replay
+bun run cli diagnose --studies STUDY_ID --model qwen3-0.6b --variant guided --task simple-read-file --out reports/task
+```
+
+Optional filters are `--model`, `--variant`, `--category`, and `--task` (exact
+matches). `--baseline` defaults to `autonomous`. Without study IDs the command
+uses the newest study; select explicit IDs for comparisons across suites. Study
+prefixes must be unambiguous. `--snapshot` works offline and accepts existing
+research v1 snapshots as well as diagnostic v2 snapshots. No database migration,
+re-upload, or new scoring run is required.
+
+The overview links to a report for each study and details for every selected task.
+It includes successful completion p50/p90/p95, failed-attempt time, deadline
+completion curves, timing components, inference rates, tool behavior, and
+architecture references. Model and variant conditions retain their own device,
+context, and study identity. Different suites are displayed side by side and are
+not treated as matched workloads.
+
+Memory and temperature are reported per attempt, task, model/variant, model, and
+suite. Time averages integrate adjacent samples; peak values are separate.
+Task averages give each task equal weight after averaging its repeats. Model and
+suite summaries give each selected condition equal weight. Every resource table
+includes coverage. Older snapshots without samples retain stored peaks, but their
+time averages remain unavailable. Temperature requires recorded sensor readings;
+the current runner has no Mac temperature collector. No missing measurement is
+converted to zero. Measured and modeled energy remain separate.
+
+The output includes `report.md`, `studies/`, `tasks/`, `plots/`, `attempts.csv`,
+`tasks.csv`, `metrics.json`, and `snapshot.json`. PDF figures contain vector graphics.
+The snapshot preserves the selected studies before display filtering so analyses
+can be reproduced offline. It can contain tool arguments and execution evidence;
+review it before sharing outside your team. Use a new output directory when
+replaying a snapshot. Figures use local scales stated in captions.
+
+Existing `report` and `research-report` commands remain available. `report` now
+opens with diagnostics and preserves its former content in `legacy-report.md`.
+`research-report` links to a diagnostic report under `diagnostics/`. Existing
+research snapshot files remain readable. Live diagnostics load all measured
+attempt details with bounded concurrency; they can take longer than the former
+summary-only report.
+
+In the interactive CLI, choose **Diagnose across test suites** to select studies,
+filters, a baseline, and an output folder. Escape or Back returns to the previous
+step in the diagnostic/filter wizard. Back from a study returns to the retained
+study list. Cancelling a report or export returns to the study menu. Quit is
+available at the root. A root-level cancellation exits the CLI.
+
+See [metric definitions and limitations](docs/DIAGNOSTICS.md) for interpretation.

@@ -177,7 +177,7 @@ export async function loadReport(client: Client, studyPrefix?: string, run?: str
   const calibration = judged.length ? judged.every((r) => !isOne(r.provisional)) : null;
 
   const failed: FailedAttempt[] = [];
-  for (const r of rows.filter((x) => !isOne(x.passed) && !isOne(x.pending) && !isExcluded(x)).slice(0, 40)) {
+  for (const r of rows.filter((x) => !isOne(x.passed) && !isOne(x.pending) && !isExcluded(x))) {
     const [checks, calls] = await Promise.all([
       client.all("/v1/checks", { run_id: r.id }),
       client.all("/v1/tool_calls", { run_id: r.id }),

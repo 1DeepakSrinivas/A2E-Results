@@ -1,5 +1,6 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { generateDiagnostics } from "../diagnostics";
 import type { Client } from "../client";
 import { render } from "./markdown";
 import { loadReport } from "./model";
@@ -26,6 +27,23 @@ export async function generate(
     await writeFile(join(plotDir, name), svg);
     written.push(name);
   }
-  await writeFile(join(dir, "report.md"), render(report, written));
-  return { study: report.study, report: join(dir, "report.md"), plots: written, attempts: report.rows.length };
+  const diagnostic = await generateDiagnostics(client, {
+    study: report.study,
+    out: join(dir, "diagnostics"),
+  });
+  const diagnosis = (await readFile(diagnostic.report, "utf8"))
+    .replaceAll("](studies/", "](diagnostics/studies/")
+    .replaceAll("](tasks/", "](diagnostics/tasks/")
+    .replaceAll("](plots/", "](diagnostics/plots/");
+  await writeFile(join(dir, "legacy-report.md"), render(report, written));
+  await writeFile(
+    join(dir, "report.md"),
+    diagnosis + "\n[Legacy study tables and plots](legacy-report.md)\n",
+  );
+  return {
+    study: report.study,
+    report: join(dir, "report.md"),
+    plots: written,
+    attempts: report.rows.length,
+  };
 }
