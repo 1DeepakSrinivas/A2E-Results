@@ -1,3 +1,4 @@
+import { healthSection, runHealth } from "./health";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import type { Client } from "../client";
@@ -296,11 +297,14 @@ export async function renderDiagnostics(
           summaryRows,
         )
       : "No measured attempts match this selection.\n\n";
+    const flagged = runHealth(s, rows).length;
     overview.push(
-      `## ${title}\n\n${summary}[Study details and figures](studies/study-${serial}.md)\n\n`,
+      `## ${title}\n\n${summary}${flagged ? `**${flagged} run condition${flagged > 1 ? "s" : ""} to check before reading these numbers.** See the study details.\n\n` : ""}[Study details and figures](studies/study-${serial}.md)\n\n`,
     );
     let body = `[Report overview](../report.md)\n\n# ${title}\n\n${summary}`;
     body += `${total.attempts} measured attempts, ${total.pending} pending and ${total.excluded} excluded. Study ID: \`${esc(s.id)}\`.\n\n`;
+    const health = runHealth(s, rows);
+    body += healthSection(health);
     if (failures.length)
       body +=
         "## Most frequent failures\n\n" +
