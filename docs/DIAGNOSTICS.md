@@ -89,3 +89,16 @@ nonuniform sampling, long gaps, unequal repeats, simultaneous memory peaks,
 non-execution records, retry selection, energy provenance, offline snapshot replay,
 SVG generation, CSV exports, and Back navigation. Generated files are not source files and need
 not be committed.
+
+## Run conditions
+
+Each study page starts with a "Run conditions to check first" list when the data shows a problem with the run itself. The overview says how many conditions a study has. The list covers:
+
+- a throttle reading other than `0x0`, with the Pi flags decoded (under-voltage, frequency cap, throttling, soft temperature limit)
+- attempts with 10 or more major page faults per second, which means the model weights were re-read from storage
+- attempts that timed out before any model call returned
+- attempts skipped after a stall, and attempts excluded because the cache reset failed
+- a `memory_limit_mb` above the device's physical memory
+- first turns that report cached tokens, which marks studies recorded before the harness stopped reading `tokens_cached` as a reuse count
+
+Fix these before comparing models. A study with any of them measures the device setup more than the model.
