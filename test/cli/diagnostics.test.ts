@@ -1,5 +1,5 @@
 import { describe, test, expect } from "bun:test";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -15,6 +15,7 @@ import {
   generateDiagnostics,
   renderDiagnostics,
 } from "../../src/cli/diagnostics";
+import { generate } from "../../src/cli/report";
 import { enrich } from "../../src/cli/diagnostics/data";
 import { Back, wizard } from "../../src/cli/interactive/navigation";
 import type { Client } from "../../src/cli/client";
@@ -213,7 +214,83 @@ describe("edge diagnostics", () => {
     expect(paths.filter((p) => p === "/v1/samples")).toHaveLength(45);
     expect(result[0].samples).toEqual([]);
   });
-  test("v1 snapshots replay, retain missing data and produce vector PDF plus drilldown", async () => {
+  test("full report produces matched variant and timing figures without a timeline", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "full-report-"));
+    try {
+      const timing = {
+        http_ms: 800,
+        tool_ms: 200,
+        tool_setup_ms: 0,
+        template_ms: 0,
+        tokenize_ms: 0,
+        parse_ms: 0,
+        validate_ms: 0,
+        harness_other_ms: 0,
+      };
+      const s = study([
+        row("a", { ...timing, category: "simple" }),
+        row("b", {
+          ...timing,
+          case_id: "a",
+          category: "simple",
+          variant: "guided",
+          passed: 0,
+          status: "timeout",
+        }),
+        row("c", {
+          model: "no-passes",
+          passed: 0,
+          status: "resource_limit",
+          failure_class: "resource_limit",
+          reason: "request operation timed out",
+          wall_ms: 300000,
+        }),
+        row("d", {
+          model: "no-passes",
+          passed: 0,
+          status: "infrastructure_failure",
+          reason: "cache_reset_failed",
+          wall_ms: 0,
+        }),
+      ]);
+      const client = {
+        all: async (path: string) => {
+          if (path === "/v1/studies")
+            return [{ id: s.id, definition: JSON.stringify(s.definition) }];
+          if (path === "/v1/views/v_run_summary") return s.rows;
+          return [];
+        },
+      } as unknown as Client;
+      const result = await generate(client, { study: "s", out: dir });
+      const contents = await readFile(result.report, "utf8");
+      expect(contents).toContain("Median completion (s)");
+      expect(contents).toContain("no-passes / autonomous / 2048 | 0 / 1 / 1");
+      expect(contents).toContain("No passes | 300.00");
+      const detail = await readFile(join(dir, "studies/study-1.md"), "utf8");
+      expect(detail).toContain("Excluded | Inference cache reset failed | 1");
+      expect(detail).toContain("Failed | Timed out | 1");
+      const timePlot = await readFile(
+        join(dir, "plots/study-1-completion.svg"),
+        "utf8",
+      );
+      expect(timePlot).toContain("Completed successfully: No passes");
+      expect(timePlot).toContain("Ended in failure: 300.00 s");
+      expect(contents).not.toContain("resource_timeline");
+      expect(await readdir(dir)).not.toContain("legacy-report.md");
+      expect(
+        await readFile(join(dir, "plots/study-1-bottlenecks.svg"), "utf8"),
+      ).toContain("80.0%");
+      expect(
+        await readFile(join(dir, "plots/study-1-variant-changes.svg"), "utf8"),
+      ).toContain("-100.0 pp, 1 tasks");
+      expect(await readFile(join(dir, "resources.csv"), "utf8")).toContain(
+        '"conditions_with_mean"',
+      );
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+  test("v1 snapshots replay, retain missing data and produce SVG and CSV without per-task pages", async () => {
     const dir = await mkdtemp(join(tmpdir(), "edge-report-"));
     try {
       const s = study([
@@ -230,13 +307,24 @@ describe("edge diagnostics", () => {
       const first = await renderDiagnostics(snapshot, { out: dir });
       expect(first.attempts).toBe(2);
       expect(
-        (await readFile(join(dir, "plots/study-1-completion.pdf")))
-          .subarray(0, 5)
-          .toString(),
-      ).toBe("%PDF-");
+        (await readdir(join(dir, "plots"))).every((name) =>
+          name.endsWith(".svg"),
+        ),
+      ).toBe(true);
+      expect(
+        await readFile(join(dir, "plots/study-1-completion.svg"), "utf8"),
+      ).toContain("<svg");
+      expect(await readdir(join(dir, "studies"))).toEqual(["study-1.md"]);
+      expect(await readdir(dir)).not.toContain("tasks");
+      expect(await readFile(join(dir, "tasks.csv"), "utf8")).toContain(
+        '"task"',
+      );
+      expect(await readFile(first.report, "utf8")).toContain(
+        "[Tasks](tasks.csv)",
+      );
       const detail = await readFile(join(dir, "studies/study-1.md"), "utf8");
       expect(detail).toContain("unknown &lt;model&gt;");
-      expect(detail).toContain("Architecture unavailable");
+      expect(detail).toContain("Architecture details are unavailable");
       expect(detail).not.toContain("NaN");
       const replay = await generateDiagnostics(undefined, {
         snapshot: join(dir, "snapshot.json"),

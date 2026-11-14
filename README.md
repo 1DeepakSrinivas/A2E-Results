@@ -71,8 +71,8 @@ To regenerate the report without contacting the API, run `bun run cli research-r
 
 ## Diagnose agents at the edge
 
-`diagnose` produces static Markdown reports and vector SVG/PDF figures. It explains
-execution costs and task failures rather than ranking a best model.
+`diagnose` produces Markdown reports, SVG figures, and CSV exports for studying
+agent failures and execution costs.
 
 ```sh
 bun run cli diagnose --studies STUDY_ID,OTHER_STUDY_ID --out reports/edge
@@ -87,40 +87,23 @@ prefixes must be unambiguous. `--snapshot` works offline and accepts existing
 research v1 snapshots as well as diagnostic v2 snapshots. No database migration,
 re-upload, or new scoring run is required.
 
-The overview links to a report for each study and details for every selected task.
-It includes successful completion p50/p90/p95, failed-attempt time, deadline
-completion curves, timing components, inference rates, tool behavior, and
-architecture references. Model and variant conditions retain their own device,
-context, and study identity. Different suites are displayed side by side and are
-not treated as matched workloads.
+The overview shows passed, failed, and excluded attempts, plus time, memory, and
+temperature for each model and variant. The time chart shows separate medians
+for successful completions and failed attempts. Each study page includes task category
+summaries, a timing matrix, matched variant changes, and links to task matrices.
 
-Memory and temperature are reported per attempt, task, model/variant, model, and
-suite. Time averages integrate adjacent samples; peak values are separate.
-Task averages give each task equal weight after averaging its repeats. Model and
-suite summaries give each selected condition equal weight. Every resource table
-includes coverage. Older snapshots without samples retain stored peaks, but their
-time averages remain unavailable. Temperature requires recorded sensor readings;
-the current runner has no Mac temperature collector. No missing measurement is
-converted to zero. Measured and modeled energy remain separate.
+Use the CSV files for per-task metrics, individual attempts, timing, resource
+samples, tool calls, checks, and model configuration. `snapshot.json` preserves
+the source records for offline replay. Older snapshots retain stored peaks and
+show unavailable averages when the corresponding samples are absent.
 
-The output includes `report.md`, `studies/`, `tasks/`, `plots/`, `attempts.csv`,
-`tasks.csv`, `metrics.json`, and `snapshot.json`. PDF figures contain vector graphics.
-The snapshot preserves the selected studies before display filtering so analyses
-can be reproduced offline. It can contain tool arguments and execution evidence;
-review it before sharing outside your team. Use a new output directory when
-replaying a snapshot. Figures use local scales stated in captions.
+`report` uses the same layout for a single study. Scripts can still request one
+specific resource timeline with `report --run ID`. `research-report` links to
+the same diagnostics under `diagnostics/`.
 
-Existing `report` and `research-report` commands remain available. `report` now
-opens with diagnostics and preserves its former content in `legacy-report.md`.
-`research-report` links to a diagnostic report under `diagnostics/`. Existing
-research snapshot files remain readable. Live diagnostics load all measured
-attempt details with bounded concurrency; they can take longer than the former
-summary-only report.
-
-In the interactive CLI, choose **Diagnose across test suites** to select studies,
-filters, a baseline, and an output folder. Escape or Back returns to the previous
-step in the diagnostic/filter wizard. Back from a study returns to the retained
-study list. Cancelling a report or export returns to the study menu. Quit is
-available at the root. A root-level cancellation exits the CLI.
+In the interactive CLI, **Generate full report** asks only for a save folder.
+**Generate report across studies** asks for the studies and save folder.
+Escape goes back one step. For model, variant, task, or baseline overrides, use
+the `diagnose` command flags above.
 
 See [metric definitions and limitations](docs/DIAGNOSTICS.md) for interpretation.

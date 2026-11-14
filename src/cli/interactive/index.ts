@@ -109,88 +109,29 @@ async function pickFilter(list: StudyInfo[]): Promise<StudyFilter | undefined> {
     : undefined;
 }
 
-async function diagnose(
-  client: Client,
-  list: StudyInfo[],
-  selected?: StudyInfo,
-) {
-  const steps = [
-    async (saved: string | undefined) => {
-      if (selected) return selected.id;
-      const ids = answer(
+async function diagnose(client: Client, list: StudyInfo[]) {
+  const values = await wizard<string>([
+    async (saved) =>
+      answer(
         await p.multiselect({
-          message: "Studies to diagnose (space selects; Esc goes back)",
+          message: "Select studies (Space to select, Enter to continue)",
           required: true,
           initialValues: saved?.split(","),
           options: list.map((s) => ({
             value: s.id,
-            label: `${s.deviceLabel} / ${s.suite} / ${s.createdAt} / ${s.id.slice(0, 12)}`,
+            label: `${s.suite} · ${s.deviceLabel} · ${s.createdAt.slice(0, 10)}`,
+            hint: s.id.slice(0, 12),
           })),
         }),
-      );
-      return ids.join(",");
-    },
-    async (saved: string | undefined) =>
-      answer(
-        await p.text({
-          message: "Model filter (blank = all)",
-          initialValue: saved,
-          defaultValue: "",
-        }),
-      ),
-    async (saved: string | undefined) =>
-      answer(
-        await p.text({
-          message: "Variant filter (blank = all)",
-          initialValue: saved,
-          defaultValue: "",
-        }),
-      ),
-    async (saved: string | undefined) =>
-      answer(
-        await p.text({
-          message: "Task filter (blank = all)",
-          initialValue: saved,
-          defaultValue: "",
-        }),
-      ),
-    async (saved: string | undefined) =>
-      answer(
-        await p.text({
-          message: "Baseline variant",
-          initialValue: saved ?? "autonomous",
-          defaultValue: "autonomous",
-        }),
-      ),
-    async (saved: string | undefined) =>
-      answer(
-        await p.text({
-          message: "Report folder",
-          initialValue: saved ?? "reports/edge-diagnostics",
-          validate: (x) => (x?.trim() ? undefined : "Enter a folder"),
-        }),
-      ),
-  ];
-  const values = await wizard<string>(selected ? steps.slice(1) : steps);
+      ).join(","),
+    (saved) => reportFolder(saved ?? join("reports", "edge-diagnostics")),
+  ]);
   if (!values) return;
-  const [studies, model, variant, task, baseline, out] = selected
-    ? [selected.id, ...values]
-    : values;
-  p.note(
-    `Studies: ${studies}\nModel: ${model || "all"}\nVariant: ${variant || "all"}\nTask: ${task || "all"}\nFolder: ${out}`,
-    "Report selection",
+  const [studies, out] = values;
+  const result = await busy("Writing report", () =>
+    generateDiagnostics(client, { studies, out }),
   );
-  const result = await busy("Reading traces and writing diagnostics", () =>
-    generateDiagnostics(client, {
-      studies,
-      model: model || undefined,
-      variant: variant || undefined,
-      task: task || undefined,
-      baseline,
-      out,
-    }),
-  );
-  p.note(result.report, "Bottleneck report written");
+  p.note(result.report, "Full report written");
 }
 
 async function overview(client: Client, study: StudyInfo) {
@@ -204,50 +145,24 @@ async function overview(client: Client, study: StudyInfo) {
   );
 }
 
-async function report(client: Client, study: StudyInfo) {
-  const out = answer(
-    await p.text({
-      message: "Report folder",
-      initialValue: join("reports", study.id.slice(0, 12)),
-    }),
-  );
-  const rows = (await summaryRows(client, study.id))
-    .filter(
-      (r) =>
-        r.phase === "measured" &&
-        r.state === "complete" &&
-        (r.sample_count ?? 0) > 0,
-    )
-    .sort((a, b) => (b.wall_ms ?? 0) - (a.wall_ms ?? 0))
-    .slice(0, 8);
-  let run: string | undefined;
-  if (rows.length) {
-    const chosen = answer(
-      await p.select({
-        message: "Attempt for the resource timeline",
-        options: [
-          { value: BACK, label: "Back to study menu" },
-          { value: ALL, label: "Longest attempt" },
-          ...rows.map((r) => ({
-            value: r.id as string,
-            label: `${r.case_id} · ${r.model} · ${r.variant}`,
-            hint: `${((r.wall_ms ?? 0) / 1000).toFixed(1)} s`,
-          })),
-        ],
+async function reportFolder(folder: string) {
+  return (
+    answer(
+      await p.text({
+        message: "Where should the report be saved?",
+        initialValue: folder,
+        defaultValue: folder,
       }),
-    );
-    run = chosen === ALL ? undefined : chosen;
-  }
+    ).trim() || folder
+  );
+}
+
+async function report(client: Client, study: StudyInfo) {
+  const out = await reportFolder(join("reports", study.id.slice(0, 12)));
   const result = await busy("Writing report", () =>
-    generate(client, { study: study.id, out, run }),
+    generate(client, { study: study.id, out }),
   );
-  p.note(
-    [
-      result.report,
-      ...result.plots.map((name) => join(out, "plots", name)),
-    ].join("\n"),
-    "Written",
-  );
+  p.note(result.report, "Full report written");
 }
 
 async function failures(client: Client, study: StudyInfo) {
@@ -333,12 +248,7 @@ async function actions(client: Client, study: StudyInfo, config: string) {
         await p.select({
           message: `${study.deviceLabel} · ${study.suite}/${study.split} · ${study.createdAt.slice(0, 10)}`,
           options: [
-            {
-              value: "diagnose",
-              label: "Diagnose edge bottlenecks",
-              hint: "Task time, resources, failures and architecture",
-            },
-            { value: "report", label: "Generate full study report" },
+            { value: "report", label: "Generate full report" },
             { value: "overview", label: "Results overview" },
             { value: "failures", label: "Failed attempts" },
             { value: "export", label: "Export CSV" },
@@ -357,8 +267,7 @@ async function actions(client: Client, study: StudyInfo, config: string) {
     }
     if (action === BACK) return;
     try {
-      if (action === "diagnose") await diagnose(client, [], study);
-      else if (action === "report") await report(client, study);
+      if (action === "report") await report(client, study);
       else if (action === "overview") await overview(client, study);
       else if (action === "failures") await failures(client, study);
       else if (action === "export") await exportStudy(client, study);
@@ -456,8 +365,7 @@ export async function runMenu(client: Client, config: string) {
             { value: "compare", label: "Compare devices" },
             {
               value: "diagnose",
-              label: "Diagnose across test suites",
-              hint: "Choose studies explicitly",
+              label: "Generate report across studies",
             },
             { value: "refresh", label: "Refresh studies" },
             { value: "quit", label: "Quit" },
