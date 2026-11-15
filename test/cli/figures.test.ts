@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { ending, endingLabel, figures } from "../../src/cli/diagnostics/figures";
+import { explore, fit, relations, spearman } from "../../src/cli/diagnostics/explore";
 import type { Attempt, Study } from "../../src/cli/diagnostics/metrics";
 
 const row = (id: string, extra: Record<string, unknown>) =>
@@ -85,7 +86,6 @@ describe("explanatory figures", () => {
     expect(out.get("p-speed.svg")).toContain(">12<");
     expect(out.get("p-outcomes.svg")).toContain("1 of 3 run passed");
     expect(out.get("p-hardware.svg")).toContain("device 907 MiB");
-    expect(out.get("p-hardware.svg")).toContain("soft limit 60");
     expect(out.get("p-timeline.svg")).toContain("Seconds into the attempt");
     expect(out.get("p-constraints.svg")).toContain("Paging against CPU use");
   });
@@ -101,5 +101,24 @@ describe("explanatory figures", () => {
   });
   test("nothing is drawn without attempts", () => {
     expect(figures(study, [], "p", [], 200)).toEqual([]);
+  });
+  test("the fit and the rank correlation match hand-worked values", () => {
+    expect(fit([[1, 3], [2, 5], [3, 7]])).toEqual({ slope: 2, intercept: 1, r2: 1, n: 3 });
+    expect(fit([[1, 1], [1, 2], [1, 3]])).toBeNull();
+    expect(fit([[1, 1], [2, 2]])).toBeNull();
+    // Any rising relation has rank correlation 1, straight or not
+    expect(spearman([[1, 1], [2, 4], [3, 9], [4, 16], [5, 25]])).toBeCloseTo(1);
+    expect(spearman([[1, 5], [2, 4], [3, 3], [4, 2], [5, 1]])).toBeCloseTo(-1);
+    expect(spearman([[1, 1], [2, 2], [3, 3], [4, 4]])).toBeNull();
+  });
+  test("descriptive figures use the per-call rows and skip what has no data", () => {
+    const turns = [0, 1, 2, 3].map((i) => ({ run_id: "a", idx: i, visible_tools: 2 + i, prompt_tokens: 100 + 50 * i, cached_tokens: 0, prefill_ms: 1000 * (i + 1), generated_tokens: 10 + i, decode_ms: 500 * (i + 1), raw_text: "x" }));
+    const out = new Map(explore({ ...study, turns, calls: [{ run_id: "a", tool: "read_file", valid: 1, ok: 1 }, { run_id: "a", tool: "read_file", valid: 1, ok: 0 }] }, rows, "p", ["m / autonomous / 2048"], 200));
+    expect([...out.keys()]).toEqual(["p-attempts.svg", "p-scaling.svg", "p-prompt-size.svg", "p-tools.svg"]);
+    // 1 s per 50 tokens
+    expect(out.get("p-scaling.svg")).toContain("m: 0.0200 s per token, R² 1.00, n=4");
+    expect(out.get("p-tools.svg")).toContain("read_file");
+    expect(new Map(explore({ ...study, turns: [], calls: [] }, rows, "p", ["m"], 200)).has("p-tools.svg")).toBe(false);
+    expect(relations(study, rows)).toEqual([]);
   });
 });

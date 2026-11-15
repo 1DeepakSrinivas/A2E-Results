@@ -11,6 +11,7 @@ import {
   ramp,
   onRamp,
 } from "../report/svg";
+import { explore } from "./explore";
 import { figures } from "./figures";
 import {
   condition,
@@ -112,6 +113,7 @@ export function plots(
   const output: [string, string][] = [];
   const stats = gs.map(([, rs]) => summarize(rs));
   output.push(...figures(s, rows, prefix, labels, left));
+  output.push(...explore(s, rows, prefix, labels, left));
   if (gs.length) {
     const title = `${s.definition.suite?.name ?? s.id} (${s.definition.device ?? "unknown device"})`;
     output.push([

@@ -119,6 +119,17 @@ The study page shows the figures in reading order, each with one sentence on how
 | `constraints` | attempt rows | What paging and temperature cost: CPU use against page faults, reply speed against temperature. |
 | `tasks-outcome` | attempt rows | Linked, not embedded: what happened on each task in each condition, with the reason. |
 
+The last four figures describe the raw data and choose no threshold or summary:
+
+| Figure | Data | Shows |
+|---|---|---|
+| `attempts` | attempt rows | Every attempt as a dot at its wall time, coloured by how it ended. |
+| `scaling` | turns | Seconds against tokens for each model call, with a least-squares line per model and its slope. |
+| `prompt-size` | turns | Prompt tokens against the number of tools shown, on the first call of each attempt. |
+| `tools` | calls | Which tools each model called and whether the call ran, failed or was rejected. |
+
+The page also has a "Relations in the attempt data" table of Spearman rank correlations between per-attempt measures, for all models and for each model. It reports the value and the number of attempts and makes no claim about cause.
+
 A condition in which no model call completed is drawn as one marked line that says why, instead of a row of zero bars. Figures that would be mostly zeros or "n/a" are not drawn.
 
 A limit is drawn apart from a wrong result everywhere. A model that timed out did not answer wrongly, and the two need different fixes.

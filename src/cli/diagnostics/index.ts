@@ -1,3 +1,4 @@
+import { relations } from "./explore";
 import { healthSection, runHealth } from "./health";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -79,9 +80,13 @@ const FIGURES: [string, string][] = [
   ["-completion.svg", "Median time of passed and failed attempts. Failures that hit the call timeout sit at the timeout value."],
   ["-speed.svg", "Token rates are where architectures differ most on a small device. The third panel shows how much prompt a setup makes the model read."],
   ["-outcomes.svg", "How each condition's attempts ended. A limit is counted apart from a wrong result."],
-  ["-hardware.svg", "Averages against the device limits. The black mark is the highest sample. A model can page even when its bar ends below the device line, because the system and the context cache need the rest."],
-  ["-timeline.svg", "Warm-up and memory inside attempts. A temperature that rises and then falls while the attempt is still running means the CPU went idle, which on this device usually means it was waiting on storage."],
-  ["-constraints.svg", "Paging leaves the CPU waiting on storage, so dots move down as page faults rise."],
+  ["-hardware.svg", "Averages per model and setup. The black mark is the highest sample and the dashed line is the device's physical memory."],
+  ["-timeline.svg", "Temperature and memory samples through each attempt."],
+  ["-constraints.svg", "Each attempt's CPU use against its page faults, and its reply speed against its temperature."],
+  ["-attempts.svg", "The raw attempts behind the medians above."],
+  ["-scaling.svg", "Whether time grows in proportion to tokens, and at what rate for each model."],
+  ["-prompt-size.svg", "How much each extra tool adds to the prompt for each model's template."],
+  ["-tools.svg", "Which tools were called and what happened to the calls."],
 ];
 function figurePriority(name: string): number {
   const i = FIGURES.findIndex(([suffix]) => name.endsWith(suffix));
@@ -351,6 +356,12 @@ export async function renderDiagnostics(
           ],
           categorySummary,
         );
+    const related = relations(s, rows);
+    if (related.length)
+      body +=
+        "## Relations in the attempt data\n\n" +
+        table(["Measures", "Attempts from", "Spearman rank correlation", "Attempts"], related) +
+        "Rank correlation runs from -1 to 1 and only says whether two measures rise and fall together across attempts. It does not show cause, and a value from few attempts is unstable. Pairs with fewer than five attempts are left out.\n\n";
     const figures = plots(s, rows, `study-${serial}`, changes);
     figures.sort(([a], [b]) => figurePriority(a) - figurePriority(b));
     const taskFigures: string[] = [];

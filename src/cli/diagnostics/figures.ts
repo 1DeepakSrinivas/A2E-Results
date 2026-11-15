@@ -255,7 +255,6 @@ const MIB = 1048576;
 function hardware(s: Study, models: ModelGroup[], title: string): string | null {
   if (!models.some((g) => g.rows.some((r) => r.m.resources.combined_bytes.mean !== null || r.m.resources.temperature_c.mean !== null))) return null;
   const total = Number(s.definition.total_memory_bytes) > 0 ? Number(s.definition.total_memory_bytes) / MIB : null;
-  const pi = s.definition.device === "pi3bplus";
   const paging = (r: ModelGroup["rows"][number]) => {
     const xs = r.rs.filter((a) => typeof a.major_faults === "number" && Number(a.wall_ms) > 0).map((a) => Number(a.major_faults) / (Number(a.wall_ms) / 1000)).sort((a, b) => a - b);
     return xs.length ? xs[Math.floor(xs.length / 2)] : null;
@@ -280,8 +279,6 @@ function hardware(s: Study, models: ModelGroup[], title: string): string | null 
         unit: "degrees C",
         value: (r) => r.m.resources.temperature_c.mean,
         mark: (r) => r.m.resources.temperature_c.maxPeak,
-        // Pi 3B+ firmware: clock reduced from 60 C, throttled from 80 C
-        limits: pi ? [{ value: 60, label: "soft limit 60" }, { value: 80, label: "throttle 80" }] : [],
         format: (v) => v.toFixed(1),
         missing: "not sampled",
       },
