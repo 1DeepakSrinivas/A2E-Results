@@ -1,3 +1,4 @@
+import { relations } from "./explore";
 import { healthSection, runHealth } from "./health";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -72,10 +73,27 @@ function flatten(row: Row, prefix = ""): Row {
   );
 }
 
+// Reading order and the question each figure answers
+const FIGURES: [string, string][] = [
+  ["-performance.svg", "Compare rows inside a model to see what a harness setup changes, and the same row across models to compare architectures. A condition with no completed model call is one marked line."],
+  ["-variant-changes.svg", "Pass-rate change of each setup against the baseline on the tasks both ran."],
+  ["-completion.svg", "Median time of passed and failed attempts. Failures that hit the call timeout sit at the timeout value."],
+  ["-speed.svg", "Token rates are where architectures differ most on a small device. The third panel shows how much prompt a setup makes the model read."],
+  ["-outcomes.svg", "How each condition's attempts ended. A limit is counted apart from a wrong result."],
+  ["-hardware.svg", "Averages per model and setup. The black mark is the highest sample and the dashed line is the device's physical memory."],
+  ["-timeline.svg", "Temperature and memory samples through each attempt."],
+  ["-constraints.svg", "Each attempt's CPU use against its page faults, and its reply speed against its temperature."],
+  ["-attempts.svg", "The raw attempts behind the medians above."],
+  ["-scaling.svg", "Whether time grows in proportion to tokens, and at what rate for each model."],
+  ["-prompt-size.svg", "How much each extra tool adds to the prompt for each model's template."],
+  ["-tools.svg", "Which tools were called and what happened to the calls."],
+];
 function figurePriority(name: string): number {
-  if (name.endsWith("-bottlenecks.svg")) return 0;
-  if (name.endsWith("-variant-changes.svg")) return 1;
-  return 2;
+  const i = FIGURES.findIndex(([suffix]) => name.endsWith(suffix));
+  return i < 0 ? FIGURES.length : i;
+}
+function figureCaption(name: string): string {
+  return FIGURES.find(([suffix]) => name.endsWith(suffix))?.[1] ?? "";
 }
 
 function failureClass(r: Attempt): string {
@@ -338,15 +356,24 @@ export async function renderDiagnostics(
           ],
           categorySummary,
         );
+    const related = relations(s, rows);
+    if (related.length)
+      body +=
+        "## Relations in the attempt data\n\n" +
+        table(["Measures", "Attempts from", "Spearman rank correlation", "Attempts"], related) +
+        "Rank correlation runs from -1 to 1 and only says whether two measures rise and fall together across attempts. It does not show cause, and a value from few attempts is unstable. Pairs with fewer than five attempts are left out.\n\n";
     const figures = plots(s, rows, `study-${serial}`, changes);
     figures.sort(([a], [b]) => figurePriority(a) - figurePriority(b));
     const taskFigures: string[] = [];
-    if (figures.length) body += "## Bottlenecks and variant changes\n\n";
+    if (figures.length) body += "## Figures\n\n";
     for (const [name, svg] of figures) {
       await writeFile(join(out, "plots", name), svg);
       written.push(name);
       if (name.includes("-tasks-")) taskFigures.push(name);
-      else body += `![${name}](../plots/${name})\n\n`;
+      else {
+        const caption = figureCaption(name);
+        body += `![${name}](../plots/${name})\n\n${caption ? `${caption}\n\n` : ""}`;
+      }
     }
     if (taskFigures.length) {
       body += "## Individual tasks\n\n";

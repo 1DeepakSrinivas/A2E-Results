@@ -102,3 +102,35 @@ Each study page starts with a "Run conditions to check first" list when the data
 - first turns that report cached tokens, which marks studies recorded before the harness stopped reading `tokens_cached` as a reuse count
 
 Fix these before comparing models. A study with any of them measures the device setup more than the model.
+
+## Figures
+
+The study page shows the figures in reading order, each with one sentence on how to read it. All of them are drawn from rows the Worker already stores, so a report for an old study gets them without a new run.
+
+| Figure | Data | Question |
+|---|---|---|
+| `performance` | attempt rows | Pass rate, median time per attempt and seconds per passed task, for every harness setup, grouped by model. |
+| `variant-changes` | attempt rows | How does each setup change the pass rate against the baseline on shared tasks? |
+| `completion` | attempt rows | Median time of passed and failed attempts. |
+| `speed` | attempt rows | Prompt-reading and reply-writing tokens per second, and how much prompt each setup makes the model read. |
+| `outcomes` | attempt rows | How did each condition's attempts end: passed, wrong result, out of time or budget, or not run? |
+| `hardware` | attempt rows, samples, study definition | Memory against device memory, temperature against the Pi limits, and paging, per model and setup. |
+| `timeline` | samples | Temperature and memory through each attempt, one column per model. |
+| `constraints` | attempt rows | What paging and temperature cost: CPU use against page faults, reply speed against temperature. |
+| `tasks-outcome` | attempt rows | Linked, not embedded: what happened on each task in each condition, with the reason. |
+
+The last four figures describe the raw data and choose no threshold or summary:
+
+| Figure | Data | Shows |
+|---|---|---|
+| `attempts` | attempt rows | Every attempt as a dot at its wall time, coloured by how it ended. |
+| `scaling` | turns | Seconds against tokens for each model call, with a least-squares line per model and its slope. |
+| `prompt-size` | turns | Prompt tokens against the number of tools shown, on the first call of each attempt. |
+| `tools` | calls | Which tools each model called and whether the call ran, failed or was rejected. |
+
+The page also has a "Relations in the attempt data" table of Spearman rank correlations between per-attempt measures, for all models and for each model. It reports the value and the number of attempts and makes no claim about cause.
+
+A condition in which no model call completed is drawn as one marked line that says why, instead of a row of zero bars. Figures that would be mostly zeros or "n/a" are not drawn.
+
+A limit is drawn apart from a wrong result everywhere. A model that timed out did not answer wrongly, and the two need different fixes.
+
