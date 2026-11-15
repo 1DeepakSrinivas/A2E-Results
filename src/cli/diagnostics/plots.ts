@@ -11,8 +11,8 @@ import {
   ramp,
   onRamp,
 } from "../report/svg";
+import { figures } from "./figures";
 import {
-  avg,
   condition,
   conditionLabel,
   groups,
@@ -111,6 +111,7 @@ export function plots(
   const left = Math.max(180, ...labels.map((l) => textWidth(l, 11) + 28));
   const output: [string, string][] = [];
   const stats = gs.map(([, rs]) => summarize(rs));
+  output.push(...figures(s, rows, prefix, labels, left));
   if (gs.length) {
     const title = `${s.definition.suite?.name ?? s.id} (${s.definition.device ?? "unknown device"})`;
     output.push([
@@ -198,72 +199,6 @@ export function plots(
     svg.text(left + 220, 115 + gs.length * 32, spec.unit, 11, "middle", INK);
     output.push([`${prefix}-${spec.name}.svg`, svg.finish(spec.title)]);
   }
-  const timing = gs.map(([, rs]) => {
-    const timed = rs.filter(
-      (r) =>
-        r.timingConsistent &&
-        r.wall_ms !== null &&
-        Object.values(r.components).some((ms) => ms !== null && ms > 0),
-    );
-    const taskGroups = groups(timed, (r) => r.case_id);
-    const total = (r: Attempt) =>
-      Object.values(r.components).reduce<number>(
-        (sum, ms) => sum + (ms ?? 0),
-        0,
-      );
-    const averageShare = (value: (r: Attempt) => number) =>
-      avg(taskGroups.map(([, ts]) => avg(ts.map((r) => value(r) / total(r)))));
-    const server = (r: Attempt) => r.components.http_ms!;
-    const tools = (r: Attempt) =>
-      r.components.tool_ms! + r.components.tool_setup_ms!;
-    return {
-      timed: timed.length,
-      values: [
-        averageShare(server),
-        averageShare(tools),
-        averageShare((r) => Math.max(0, total(r) - server(r) - tools(r))),
-      ],
-    };
-  });
-  if (timing.some((r) => r.timed)) {
-    const matrix = new Svg(left + 580, 110 + gs.length * 30);
-    matrix.title(
-      "Where task time goes",
-      "Average share of recorded time across tasks with complete timing. Model requests include server-side inference.",
-    );
-    ["Model requests", "Tools + setup", "Other recorded time"].forEach(
-      (label, i) =>
-        matrix.text(left + i * 145 + 70, 74, label, 12, "middle", INK),
-    );
-    timing.forEach((r, i) => {
-      const y = 88 + i * 30;
-      matrix.text(left - 10, y + 17, labels[i], 11, "end", INK);
-      r.values.forEach((v, j) => {
-        const x = left + 145 * j;
-        matrix.rect(x, y, 140, 26, v === null ? GRID : ramp(v));
-        matrix.text(
-          x + 70,
-          y + 17,
-          v === null ? "n/a" : `${(v * 100).toFixed(1)}%`,
-          11,
-          "middle",
-          v === null ? INK2 : onRamp(v),
-        );
-      });
-      matrix.text(
-        left + 445,
-        y + 17,
-        `${r.timed}/${gs[i][1].length} attempts`,
-        11,
-        "start",
-        INK2,
-      );
-    });
-    output.push([
-      `${prefix}-bottlenecks.svg`,
-      matrix.finish("Bottleneck timing matrix"),
-    ]);
-  }
   const comparable = changes.filter((c) => c.difference !== null);
   if (comparable.length) {
     const names = comparable.map(
@@ -326,7 +261,7 @@ export function plots(
       taskLabels.set(task, `${category} / ${task}`);
   }
   const tasks = [...taskLabels.keys()];
-  for (const metric of ["success", "completion"] as const) {
+  for (const metric of ["completion"] as const) {
     for (let start = 0; start < tasks.length; start += 25) {
       for (let col = 0; col < gs.length; col += 6) {
         const chunk = tasks.slice(start, start + 25),
@@ -334,38 +269,41 @@ export function plots(
         const cells = chunk.map((task) =>
           conditions.map(([, rs]) => {
             const m = summarize(rs.filter((r) => r.case_id === task));
-            if (metric === "success")
-              return m.successRate === null ? null : m.successRate * 100;
             return m.completion.medianMs === null
               ? null
               : m.completion.medianMs / 1000;
           }),
         );
         if (cells.every((row) => row.every((v) => v === null))) continue;
-        const limit =
-          metric === "success"
-            ? 100
-            : Math.max(
-                1,
-                ...cells.flat().filter((v): v is number => v !== null),
-              );
+        const limit = Math.max(
+          1,
+          ...cells.flat().filter((v): v is number => v !== null),
+        );
         const labelWidth = Math.max(
           220,
           ...chunk.map((t) => textWidth(taskLabels.get(t)!, 10) + 20),
         );
         const chart = new Svg(
           labelWidth + conditions.length * 100 + 30,
-          150 + chunk.length * 28 + conditions.length * 17,
+          125 + chunk.length * 28,
         );
         chart.title(
           `Task ${metric}: ${s.definition.suite?.name ?? s.id}`,
-          `${metric === "success" ? "Percent passed" : "Median successful completion, seconds"}; unavailable cells are gray. Scale is local to this panel.`,
+          "Median seconds for attempts that passed; gray cells have no pass. Scale is local to this panel.",
         );
         conditions.forEach(([, rs], j) => {
           const x = labelWidth + j * 100;
-          chart.text(x + 50, 73, `C${col + j + 1}`, 11, "middle", INK);
+          const name = String(rs[0].model);
           chart.text(
-            x + 50,
+            x + 48,
+            73,
+            name.length > 15 ? `${name.slice(0, 14)}…` : name,
+            10,
+            "middle",
+            INK,
+          );
+          chart.text(
+            x + 48,
             90,
             String(rs[0].variant).slice(0, 14),
             9,
@@ -396,16 +334,6 @@ export function plots(
             );
           });
         });
-        conditions.forEach(([, rs], j) =>
-          chart.text(
-            20,
-            140 + chunk.length * 28 + j * 17,
-            `C${col + j + 1}: ${conditionLabel(rs[0])}`,
-            10,
-            "start",
-            INK,
-          ),
-        );
         output.push([
           `${prefix}-tasks-${metric}-${start / 25 + 1}-${col / 6 + 1}.svg`,
           chart.finish(`Task ${metric} matrix`),

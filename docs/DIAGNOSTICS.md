@@ -102,3 +102,22 @@ Each study page starts with a "Run conditions to check first" list when the data
 - first turns that report cached tokens, which marks studies recorded before the harness stopped reading `tokens_cached` as a reuse count
 
 Fix these before comparing models. A study with any of them measures the device setup more than the model.
+
+## Figures
+
+The study page shows the figures in reading order, each with one sentence on how to read it. All of them are drawn from rows the Worker already stores, so a report for an old study gets them without a new run.
+
+| Figure | Data | Question |
+|---|---|---|
+| `outcomes` | attempt rows | How did each condition's attempts end: passed, wrong result, out of time or budget, or not run? |
+| `progress` | attempts, turns, calls | At which step do attempts stop: reply, tool call, valid call, successful tool, answer, pass? |
+| `checks` | checks | Which kind of check fails once an attempt is evaluated? |
+| `bottlenecks` | attempt rows | In attempts whose model calls returned, how many seconds go to reading the prompt, writing the reply and the rest? |
+| `memory-fit` | attempt rows, study definition | How much memory did each model's processes take against the device, and did the weights page from storage? |
+| `variant-changes` | attempt rows | How does each variant change the pass rate against the baseline on shared tasks? |
+| `completion` | attempt rows | Median time of passed and failed attempts. |
+| `tasks-outcome` | attempt rows | What happened on each task in each condition, with the reason. |
+| `tasks-completion` | attempt rows | Median time of passed attempts per task. |
+
+A limit is drawn apart from a wrong result everywhere. A model that timed out did not answer wrongly, and the two need different fixes.
+

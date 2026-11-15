@@ -277,9 +277,15 @@ describe("edge diagnostics", () => {
       expect(timePlot).toContain("Ended in failure: 300.00 s");
       expect(contents).not.toContain("resource_timeline");
       expect(await readdir(dir)).not.toContain("legacy-report.md");
-      expect(
-        await readFile(join(dir, "plots/study-1-bottlenecks.svg"), "utf8"),
-      ).toContain("80.0%");
+      const plot = (name: string) =>
+        readFile(join(dir, `plots/study-1-${name}.svg`), "utf8");
+      expect(await plot("outcomes")).toContain("0 of 1 run passed");
+      expect(await plot("outcomes")).toContain("Out of time or budget");
+      const matrix = await plot("tasks-outcome-1-1");
+      expect(matrix).toContain("timed out");
+      expect(matrix).toContain("not run");
+      expect(detail).toContain("## Figures");
+      expect(detail).toContain("How each condition's attempts ended");
       expect(
         await readFile(join(dir, "plots/study-1-variant-changes.svg"), "utf8"),
       ).toContain("-100.0 pp, 1 tasks");

@@ -72,10 +72,25 @@ function flatten(row: Row, prefix = ""): Row {
   );
 }
 
+// Reading order and the question each figure answers
+const FIGURES: [string, string][] = [
+  ["-outcomes.svg", "How each condition's attempts ended. Read this first: a bar that is mostly limits or not-run attempts says the run did not measure the model."],
+  ["-progress.svg", "The step at which attempts stop. A sharp drop between two columns is where that model loses tasks."],
+  ["-checks.svg", "Which part of a task fails once an attempt is evaluated: the call, the answer or the resulting state."],
+  ["-bottlenecks.svg", "Time inside attempts whose calls returned, split into reading the prompt, writing the reply and the rest."],
+  ["-memory-fit.svg", "Process memory against the device, with paging. A model with many page faults per second did not fit, even when its bar ends below the device line: the system and the context cache need the rest."],
+  ["-variant-changes.svg", "Pass-rate change of each variant against the baseline on shared tasks."],
+  ["-completion.svg", "Median time of passed and failed attempts. Failures that hit the call timeout sit at the timeout value."],
+  ["-memory.svg", ""],
+  ["-peak-memory.svg", ""],
+  ["-temperature.svg", ""],
+];
 function figurePriority(name: string): number {
-  if (name.endsWith("-bottlenecks.svg")) return 0;
-  if (name.endsWith("-variant-changes.svg")) return 1;
-  return 2;
+  const i = FIGURES.findIndex(([suffix]) => name.endsWith(suffix));
+  return i < 0 ? FIGURES.length : i;
+}
+function figureCaption(name: string): string {
+  return FIGURES.find(([suffix]) => name.endsWith(suffix))?.[1] ?? "";
 }
 
 function failureClass(r: Attempt): string {
@@ -341,12 +356,15 @@ export async function renderDiagnostics(
     const figures = plots(s, rows, `study-${serial}`, changes);
     figures.sort(([a], [b]) => figurePriority(a) - figurePriority(b));
     const taskFigures: string[] = [];
-    if (figures.length) body += "## Bottlenecks and variant changes\n\n";
+    if (figures.length) body += "## Figures\n\n";
     for (const [name, svg] of figures) {
       await writeFile(join(out, "plots", name), svg);
       written.push(name);
       if (name.includes("-tasks-")) taskFigures.push(name);
-      else body += `![${name}](../plots/${name})\n\n`;
+      else {
+        const caption = figureCaption(name);
+        body += `![${name}](../plots/${name})\n\n${caption ? `${caption}\n\n` : ""}`;
+      }
     }
     if (taskFigures.length) {
       body += "## Individual tasks\n\n";
