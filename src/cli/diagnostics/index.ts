@@ -74,16 +74,14 @@ function flatten(row: Row, prefix = ""): Row {
 
 // Reading order and the question each figure answers
 const FIGURES: [string, string][] = [
-  ["-outcomes.svg", "How each condition's attempts ended. Read this first: a bar that is mostly limits or not-run attempts says the run did not measure the model."],
-  ["-progress.svg", "The step at which attempts stop. A sharp drop between two columns is where that model loses tasks."],
-  ["-checks.svg", "Which part of a task fails once an attempt is evaluated: the call, the answer or the resulting state."],
-  ["-bottlenecks.svg", "Time inside attempts whose calls returned, split into reading the prompt, writing the reply and the rest."],
-  ["-memory-fit.svg", "Process memory against the device, with paging. A model with many page faults per second did not fit, even when its bar ends below the device line: the system and the context cache need the rest."],
-  ["-variant-changes.svg", "Pass-rate change of each variant against the baseline on shared tasks."],
+  ["-performance.svg", "Compare rows inside a model to see what a harness setup changes, and the same row across models to compare architectures. A condition with no completed model call is one marked line."],
+  ["-variant-changes.svg", "Pass-rate change of each setup against the baseline on the tasks both ran."],
   ["-completion.svg", "Median time of passed and failed attempts. Failures that hit the call timeout sit at the timeout value."],
-  ["-memory.svg", ""],
-  ["-peak-memory.svg", ""],
-  ["-temperature.svg", ""],
+  ["-speed.svg", "Token rates are where architectures differ most on a small device. The third panel shows how much prompt a setup makes the model read."],
+  ["-outcomes.svg", "How each condition's attempts ended. A limit is counted apart from a wrong result."],
+  ["-hardware.svg", "Averages against the device limits. The black mark is the highest sample. A model can page even when its bar ends below the device line, because the system and the context cache need the rest."],
+  ["-timeline.svg", "Warm-up and memory inside attempts. A temperature that rises and then falls while the attempt is still running means the CPU went idle, which on this device usually means it was waiting on storage."],
+  ["-constraints.svg", "Paging leaves the CPU waiting on storage, so dots move down as page faults rise."],
 ];
 function figurePriority(name: string): number {
   const i = FIGURES.findIndex(([suffix]) => name.endsWith(suffix));

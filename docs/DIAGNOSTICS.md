@@ -109,15 +109,17 @@ The study page shows the figures in reading order, each with one sentence on how
 
 | Figure | Data | Question |
 |---|---|---|
-| `outcomes` | attempt rows | How did each condition's attempts end: passed, wrong result, out of time or budget, or not run? |
-| `progress` | attempts, turns, calls | At which step do attempts stop: reply, tool call, valid call, successful tool, answer, pass? |
-| `checks` | checks | Which kind of check fails once an attempt is evaluated? |
-| `bottlenecks` | attempt rows | In attempts whose model calls returned, how many seconds go to reading the prompt, writing the reply and the rest? |
-| `memory-fit` | attempt rows, study definition | How much memory did each model's processes take against the device, and did the weights page from storage? |
-| `variant-changes` | attempt rows | How does each variant change the pass rate against the baseline on shared tasks? |
+| `performance` | attempt rows | Pass rate, median time per attempt and seconds per passed task, for every harness setup, grouped by model. |
+| `variant-changes` | attempt rows | How does each setup change the pass rate against the baseline on shared tasks? |
 | `completion` | attempt rows | Median time of passed and failed attempts. |
-| `tasks-outcome` | attempt rows | What happened on each task in each condition, with the reason. |
-| `tasks-completion` | attempt rows | Median time of passed attempts per task. |
+| `speed` | attempt rows | Prompt-reading and reply-writing tokens per second, and how much prompt each setup makes the model read. |
+| `outcomes` | attempt rows | How did each condition's attempts end: passed, wrong result, out of time or budget, or not run? |
+| `hardware` | attempt rows, samples, study definition | Memory against device memory, temperature against the Pi limits, and paging, per model and setup. |
+| `timeline` | samples | Temperature and memory through each attempt, one column per model. |
+| `constraints` | attempt rows | What paging and temperature cost: CPU use against page faults, reply speed against temperature. |
+| `tasks-outcome` | attempt rows | Linked, not embedded: what happened on each task in each condition, with the reason. |
+
+A condition in which no model call completed is drawn as one marked line that says why, instead of a row of zero bars. Figures that would be mostly zeros or "n/a" are not drawn.
 
 A limit is drawn apart from a wrong result everywhere. A model that timed out did not answer wrongly, and the two need different fixes.
 

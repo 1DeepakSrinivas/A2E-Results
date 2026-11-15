@@ -28,6 +28,13 @@ const row = (id: string, extra: Record<string, unknown>) =>
     inference_peak_bytes: 400 * 1048576,
     harness_peak_bytes: 30 * 1048576,
     major_faults: 0,
+    cpu_time_ms: 90000,
+    resources: {
+      combined_bytes: { mean: 430 * 1048576, peak: 440 * 1048576 },
+      temperature_c: { mean: 57, peak: 58 },
+      harness_bytes: { mean: null, peak: null },
+      inference_bytes: { mean: null, peak: null },
+    },
     ...extra,
   }) as unknown as Attempt;
 
@@ -59,25 +66,38 @@ describe("explanatory figures", () => {
     expect(rows.map(ending)).toEqual(["passed", "wrong", "budget", "notrun"]);
     expect(rows.map(endingLabel)).toEqual(["pass", "bad answer", "timed out", "not run"]);
   });
-  test("each figure reports counts a reader can check against the rows", () => {
-    const out = new Map(figures(study, rows, "p", ["m / autonomous / 2048"], 200));
+  test("each figure reports values a reader can check against the rows", () => {
+    const samples = ["a", "b", "c"].flatMap((id) =>
+      [0, 10000, 20000, 30000].map((t_ms, idx) => ({ run_id: id, idx, t_ms, temperature_c: 55 + idx, inference_bytes: 400 * 1048576, harness_bytes: 30 * 1048576 })),
+    );
+    const out = new Map(figures({ ...study, definition: { ...study.definition, runtime: { threads: 4 } }, samples }, rows, "p", ["m / autonomous / 2048"], 200));
     expect([...out.keys()]).toEqual([
+      "p-performance.svg",
+      "p-speed.svg",
       "p-outcomes.svg",
-      "p-progress.svg",
-      "p-checks.svg",
-      "p-bottlenecks.svg",
-      "p-memory-fit.svg",
+      "p-hardware.svg",
+      "p-timeline.svg",
+      "p-constraints.svg",
       "p-tasks-outcome-1-1.svg",
     ]);
+    // One pass of three scored attempts
+    expect(out.get("p-performance.svg")).toContain(">33%<");
+    expect(out.get("p-speed.svg")).toContain(">12<");
     expect(out.get("p-outcomes.svg")).toContain("1 of 3 run passed");
-    // Replied 2 of 3 run, called a tool 1 of 3, answered 2 of 3, passed 1 of 3
-    const progress = out.get("p-progress.svg")!;
-    expect(progress.match(/>2\/3</g)?.length).toBe(2);
-    expect(progress.match(/>1\/3</g)?.length).toBe(4);
-    expect(out.get("p-checks.svg")).toContain(">1/2<");
-    // The timed-out attempt has no server timing and the excluded one did not run
-    expect(out.get("p-bottlenecks.svg")).toContain("2/4 attempts");
-    expect(out.get("p-memory-fit.svg")).toContain("device memory 907 MiB");
+    expect(out.get("p-hardware.svg")).toContain("device 907 MiB");
+    expect(out.get("p-hardware.svg")).toContain("soft limit 60");
+    expect(out.get("p-timeline.svg")).toContain("Seconds into the attempt");
+    expect(out.get("p-constraints.svg")).toContain("Paging against CPU use");
+  });
+  test("a condition with no completed model call is one marked row, not a row of zero bars", () => {
+    const dead = [
+      row("x", { status: "resource_limit", failure_class: "resource_limit", reason: "operation timed out", generated_tokens: null, prefill_ms: null, decode_ms: null }),
+      row("y", { outcome: "excluded", observed: false, status: "infrastructure_failure", reason: "cache_reset_failed", wall_ms: null, generated_tokens: null }),
+    ];
+    const out = new Map(figures(study, dead, "p", ["m / autonomous / 2048"], 200));
+    const svg = out.get("p-performance.svg")!;
+    expect(svg).toContain("no model call completed (1 timed out, 1 not run)");
+    expect(svg).not.toContain(">0%<");
   });
   test("nothing is drawn without attempts", () => {
     expect(figures(study, [], "p", [], 200)).toEqual([]);

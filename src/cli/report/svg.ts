@@ -84,6 +84,21 @@ export class Svg {
     this.body += `<polyline points="${pts}" fill="none" stroke="${stroke}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
   }
 
+  // Thin line with opacity, for many overlaid traces
+  trace(points: [number, number][], stroke: string, opacity: number) {
+    if (points.length < 2) return;
+    const pts = points.map(([x, y]) => `${f1(x)},${f1(y)}`).join(" ");
+    this.body += `<polyline points="${pts}" fill="none" stroke="${stroke}" stroke-width="1.5" stroke-opacity="${opacity}" stroke-linejoin="round"/>`;
+  }
+
+  dashed(x1: number, y1: number, x2: number, y2: number, stroke: string) {
+    this.body += `<line x1="${f1(x1)}" y1="${f1(y1)}" x2="${f1(x2)}" y2="${f1(y2)}" stroke="${stroke}" stroke-width="1" stroke-dasharray="4 3"/>`;
+  }
+
+  dot(x: number, y: number, fill: string) {
+    this.body += `<circle cx="${f1(x)}" cy="${f1(y)}" r="4.5" fill="${fill}" fill-opacity="0.75" stroke="${SURFACE}" stroke-width="1.5"/>`;
+  }
+
   // Column with a rounded top and a square base
   column(x: number, base: number, w: number, h: number, fill: string) {
     if (h <= 0) return;
