@@ -4,7 +4,7 @@ import { renderDiagnostics } from "../diagnostics";
 import { load } from "../diagnostics/data";
 import type { Client } from "../client";
 import { loadReport } from "./model";
-import { allPlots } from "./plots";
+import { resourceTimeline } from "./plots";
 
 export interface ReportResult {
   study: string;
@@ -29,16 +29,15 @@ export async function generate(
     : null;
   const result = await renderDiagnostics(snapshot, { out: dir });
   if (legacy) {
-    const timeline = allPlots(legacy).find(
-      ([name]) => name === "resource_timeline.svg",
-    );
+    const timeline = resourceTimeline(legacy);
     if (timeline) {
-      await writeFile(join(dir, "plots", timeline[0]), timeline[1]);
+      const name = "resource_timeline.svg";
+      await writeFile(join(dir, "plots", name), timeline);
       await appendFile(
         result.report,
         "\n[Requested resource timeline](plots/resource_timeline.svg)\n",
       );
-      result.plots.push(timeline[0]);
+      result.plots.push(name);
     }
   }
   return {

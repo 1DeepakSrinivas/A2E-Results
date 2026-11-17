@@ -10,9 +10,11 @@
     "deploy": "wrangler deploy",
     "migrate:local": "wrangler d1 migrations apply a2e-results --local",
     "migrate:remote": "wrangler d1 migrations apply a2e-results --remote",
+    "serve": "bun src/local/server.ts",
+    "migrate:db": "bun src/local/migrate-cli.ts",
     "cli": "bun src/cli/cli.ts",
     "typecheck": "tsc -b",
-    "test": "vitest run && bun test test/cli"
+    "test": "vitest run && bun test test/cli test/local"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "latest",

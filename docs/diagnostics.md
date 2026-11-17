@@ -17,8 +17,9 @@ attempts. Total seconds per success divides all recorded known-outcome time by
 success count, and is unavailable for missing times or zero successes. It is an
 observed workload cost, not an estimate of retry-until-success latency.
 
-Deadline curves average binary completion-within-deadline outcomes within tasks,
+Deadline values average binary completion-within-deadline outcomes within tasks,
 then across tasks. Missing completion times are excluded from deadline denominators.
+They appear in `conditions.csv` only and no figure draws them.
 The conditions CSV includes timed-success coverage. Small-sample p95 values are descriptive.
 Repeated deterministic runs do not establish independent-trial pass^k reliability.
 
@@ -96,7 +97,7 @@ Each study page starts with a "Run conditions to check first" list when the data
 
 - a throttle reading other than `0x0`, with the Pi flags decoded (under-voltage, frequency cap, throttling, soft temperature limit)
 - attempts with 10 or more major page faults per second, which means the model weights were re-read from storage
-- attempts that timed out before any model call returned
+- attempts with zero generated tokens, which the check treats as a timeout before any model call returned
 - attempts skipped after a stall, and attempts excluded because the cache reset failed
 - a `memory_limit_mb` above the device's physical memory
 - first turns that report cached tokens, which marks studies recorded before the harness stopped reading `tokens_cached` as a reuse count
@@ -114,7 +115,7 @@ The study page shows the figures in reading order, each with one sentence on how
 | `completion` | attempt rows | Median time of passed and failed attempts. |
 | `speed` | attempt rows | Prompt-reading and reply-writing tokens per second, and how much prompt each setup makes the model read. |
 | `outcomes` | attempt rows | How did each condition's attempts end: passed, wrong result, out of time or budget, or not run? |
-| `hardware` | attempt rows, samples, study definition | Memory against device memory, temperature against the Pi limits, and paging, per model and setup. |
+| `hardware` | attempt rows, samples, study definition | Memory against device memory, temperature, and paging, per model and setup. Only the memory limit is drawn as a line. |
 | `timeline` | samples | Temperature and memory through each attempt, one column per model. |
 | `constraints` | attempt rows | What paging and temperature cost: CPU use against page faults, reply speed against temperature. |
 | `tasks-outcome` | attempt rows | Linked, not embedded: what happened on each task in each condition, with the reason. |

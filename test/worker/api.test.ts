@@ -275,7 +275,7 @@ describe("judging", () => {
     const before = await call("GET", "/v1/views/v_run_summary?light=1&study=s1", R);
     expect(before.data.rows.find((r: any) => r.id === "j1").pending).toBe(1);
 
-    const stored = await call("POST", "/v1/judgments", R, {
+    const stored = await call("POST", "/v1/judgments", W, {
       run_id: "j1", cache_key: "k1", rubric: "retrieval_summary-v1", config: { model: "m" },
       response: { verdict: "pass", provisional: false },
     });
@@ -287,7 +287,7 @@ describe("judging", () => {
   });
 
   it("records judge calls, including calibration calls without a run", async () => {
-    const saved = await call("POST", "/v1/judge_calls", R, {
+    const saved = await call("POST", "/v1/judge_calls", W, {
       purpose: "calibration", rubric: "retrieval_summary-v1",
       calls: [{ attempt: 0, ok: true, model: "m", cost: 0.01 }],
     });
@@ -297,8 +297,14 @@ describe("judging", () => {
   });
 
   it("freezes the judge configuration per study", async () => {
-    expect((await call("PUT", "/v1/studies/s1/judge_config", R, { config: "abc" })).status).toBe(200);
-    expect((await call("PUT", "/v1/studies/s1/judge_config", R, { config: "abc" })).status).toBe(200);
-    expect((await call("PUT", "/v1/studies/s1/judge_config", R, { config: "different" })).status).toBe(409);
+    expect((await call("PUT", "/v1/studies/s1/judge_config", W, { config: "abc" })).status).toBe(200);
+    expect((await call("PUT", "/v1/studies/s1/judge_config", W, { config: "abc" })).status).toBe(200);
+    expect((await call("PUT", "/v1/studies/s1/judge_config", W, { config: "different" })).status).toBe(409);
+  });
+
+  it("rejects judge writes made with the read token", async () => {
+    expect((await call("POST", "/v1/judgments", R, {})).status).toBe(403);
+    expect((await call("POST", "/v1/judge_calls", R, {})).status).toBe(403);
+    expect((await call("PUT", "/v1/studies/s1/judge_config", R, { config: "abc" })).status).toBe(403);
   });
 });

@@ -5,12 +5,13 @@
     "module": "ESNext",
     "moduleResolution": "bundler",
     "strict": true,
+    "lib": ["ES2023"],
     "emitDeclarationOnly": true,
     "outDir": "node_modules/.cache/tsc-cli",
     "skipLibCheck": true,
     "allowImportingTsExtensions": true,
     "resolveJsonModule": true,
-    "types": ["bun"]
+    "types": ["bun", "@cloudflare/workers-types"]
   },
-  "include": ["src/cli", "test/cli"]
+  "include": ["src/cli", "src/local", "test/cli", "test/local", "src/worker", "worker-configuration.d.ts"]
 }

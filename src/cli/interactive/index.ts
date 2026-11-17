@@ -218,6 +218,10 @@ async function judgeStudy(client: Client, study: StudyInfo, config: string) {
     );
     return;
   }
+  if (!study.pending) {
+    p.log.info("No attempts are waiting for a verdict in this run.");
+    return;
+  }
   p.log.info(
     `${study.pending} attempts are waiting for a verdict. Judging sends their text to the model provider and costs money.`,
   );

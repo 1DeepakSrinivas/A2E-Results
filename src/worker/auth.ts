@@ -14,7 +14,11 @@ async function digest(text: string): Promise<ArrayBuffer> {
 
 async function same(a: string, b: string): Promise<boolean> {
   const [x, y] = await Promise.all([digest(a), digest(b)]);
-  return crypto.subtle.timingSafeEqual(x, y);
+  const bx = new Uint8Array(x);
+  const by = new Uint8Array(y);
+  let diff = 0;
+  for (let i = 0; i < bx.length; i++) diff |= bx[i] ^ by[i];
+  return diff === 0;
 }
 
 // Bearer token check for the route's scope; both tokens must be configured

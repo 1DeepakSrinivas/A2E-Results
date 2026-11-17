@@ -6,7 +6,6 @@
     {
       "binding": "DB",
       "database_name": "a2e-results",
-      "database_id": "a032fc29-ff12-41b1-9d3f-7f6cbe07c5e9",
       "migrations_dir": "migrations"
     }
   ]

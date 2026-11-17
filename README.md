@@ -1,109 +1,72 @@
 # a2e-results
 
-This repository holds the results database for A2E and the tools that read from it. The A2E runner sends every result to a Cloudflare D1 database through a small Worker. The tools here read those results to judge them with a language model, export them, and write reports.
+A results store for the A2E runner, and the tools that read it. The runner posts attempts to a small HTTP server backed by SQLite (local) or Cloudflare D1 (cloud). The CLI then summarizes, judges, exports and reports on those results.
+
+```
+A2E runner  -->  server (src/worker, local Bun or Cloudflare)  -->  SQLite / D1
+                          ^
+                          |  GET
+                    CLI (src/cli): results, judge, diagnose, reports
+```
+
+## Requirements
+
+- Bun 1.3 or newer
+- Cloudflare account, only for the cloud Worker
+- OpenRouter API key, only for the judge
+
+## Quickstart (local, no Cloudflare)
+
+```sh
+git clone <repo-url> a2e-results && cd a2e-results
+bun install --frozen-lockfile
+cp .env.example .env
+```
+
+Edit `.env`. Set `READ_TOKEN` and `WRITE_TOKEN` to two different random values, and set `WORKER_URL=http://localhost:8787`.
+
+```sh
+bun run serve                 # terminal 1: applies migrations, listens on 127.0.0.1:8787
+bun run cli runs              # terminal 2: lists studies (empty on a new database)
+```
+
+Point the A2E runner at the same `WORKER_URL` and `WRITE_TOKEN` to fill the database. To use Cloudflare instead, follow [docs/setup.md](docs/setup.md#option-b-cloudflare-worker).
 
 ## Layout
 
-This is one project with one `package.json` and one `.env`. The Worker runs on Cloudflare and the command line tool runs on your computer, so they are two programs in one folder.
+| Path | Contents |
+|---|---|
+| `src/worker/` | HTTP API (Cloudflare Worker code, also served locally). |
+| `src/local/` | Bun server and SQLite adapter that run the Worker code without Cloudflare. |
+| `src/cli/` | The `a2e-results` command line tool. |
+| `migrations/` | Database schema, applied in name order. |
+| `rubrics/` | Judge rubrics. |
+| `test/` | Worker, local server and CLI tests. |
+| `docs/` | Documentation. |
 
-- `src/worker/` is the Cloudflare Worker. It checks and stores what the runner sends, and it serves the data to the tools. `migrations/` holds the D1 schema and `wrangler.jsonc` is its configuration.
-- `src/cli/` is the `a2e-results` command line tool. It has the judge, the results summary, the CSV export, the report with plots, and a one-time import of an old local database. `rubrics/` holds the judge rubrics.
-- `docs/API.md` describes the Worker API that the A2E runner follows.
-
-Run `bun install` in this folder once. Run every command from this folder.
-
-## Settings
-
-Copy `.env.example` to `.env` and fill it in. This is the only settings file. Wrangler, the command line tool and the tests all read it. A variable that is already set in your shell wins over the file.
-
-To point the tools at a Worker running on your computer, set `WORKER_URL=http://localhost:8787` in your shell for that command.
-
-The A2E runner can read `WORKER_URL` and `WRITE_TOKEN` from this same file. See `A2E_RESULTS_ENV` in the A2E `.env.example`.
-
-## Set up the Worker
-
-1. Create the database with `bunx wrangler d1 create a2e-results` and put the returned id in `wrangler.jsonc`.
-2. Apply the schema with `bun run migrate:remote`.
-3. Set the two secrets with `bunx wrangler secret put WRITE_TOKEN` and `bunx wrangler secret put READ_TOKEN`. Use two different long random values, and put the same values in `.env`.
-4. Deploy with `bun run deploy`.
-
-For local work, run `bun run migrate:local` and then `bun run dev`.
-
-## Use the tools
-
-Run `bun run cli` with no command to open the menu. The first step is to find a run. You can browse all runs, filter by device, suite, split or model, jump to the newest run on a device, or compare devices side by side. After you pick a run you can generate its report, see its results, look at its failed attempts, export a CSV, or judge the attempts that wait for a verdict. Judging asks you to confirm first because it spends money.
-
-The same things work as commands, which is useful in scripts:
-
-```
-bun run cli runs --device rpi        # list runs (--suite, --split, --model, --json)
-bun run cli results                  # success summary per condition
-bun run cli export --out out         # one CSV row per attempt
-bun run cli report                   # report.md and plots for the newest study
-bun run cli judge                    # judge attempts that wait for a score
-bun run cli import --db PATH         # one-time import of a local native.sqlite3
-```
-
-Every command takes `--study` with the first characters of a study id, or `--device` (`rpi` or `mac`) to use the newest run on that device. Without either, `results` and `export` cover every run and `report` uses the newest one.
-
-## The judge
-
-The judge sends each packet to OpenRouter through the Anthropic SDK. Copy `judge.example.toml` to `judge.toml` and set `model` and `provider`. The rubrics are in `rubrics`. The judge needs `OPENROUTER_API_KEY`.
-
-Run `bun run cli judge-probe` once before the first real run. It sends one small packet through each of the three ways of asking for structured output (`output_config`, `tool` and `text`) and prints what each returned. Set `structured` in `judge.toml` to the first one that works for your model.
-
-A judgment counts as provisional until you pass `--calibration FILE`, which holds human-scored examples and a named reviewer. The verdict is worked out in code from the scores, not by the model.
-
-## Tests
-
-- `bun run test` runs everything. The Worker tests run against a local D1 and the command line tests cover the judge, rubric, packet, bootstrap and report code.
-- `bun run typecheck` checks both programs.
-
-## Research report
-
-Run `bun run cli research-report --out reports/research` to generate one descriptive report with separate sections for the latest Mac filesystem, compute, and data/web studies. The newest Pi study is included; studies without scored model outcomes appear only in the coverage and infrastructure appendix. Pass `--studies ID,ID,...` to pin an explicit set of studies. Ambiguous prefixes are rejected.
-
-The command uses GET requests only. It writes `report.md`, `appendix.md`, SVG figures, `metrics.json`, and `snapshot.json`. The snapshot records exact study IDs, the extraction window, and inputs used by the report. API reads do not provide a transactional snapshot. Stored task definitions and selected tool outputs are included, so review the exported files before sharing them.
-
-Success gives equal weight to categories, then tasks within categories, with repeats averaged first. Failure composition counts scored attempts. Paired variant comparisons use shared tasks. Missing resource values remain unavailable, and execution time per success requires complete timing coverage. The appendix documents coverage, exclusions, intervals, and example selection. The existing single-study `report` command is unchanged.
-
-To regenerate the report without contacting the API, run `bun run cli research-report --snapshot reports/research/snapshot.json --out reports/research-rebuilt`. The original extraction timestamps are preserved.
-
-## Diagnose agents at the edge
-
-`diagnose` produces Markdown reports, SVG figures, and CSV exports for studying
-agent failures and execution costs.
+## Common commands
 
 ```sh
-bun run cli diagnose --studies STUDY_ID,OTHER_STUDY_ID --out reports/edge
-bun run cli diagnose --snapshot reports/research-review/snapshot.json --out reports/edge-replay
-bun run cli diagnose --studies STUDY_ID --model qwen3-0.6b --variant guided --task simple-read-file --out reports/task
+bun run cli results                    # success summary per condition
+bun run cli export --out out           # attempts.csv
+bun run cli diagnose --out reports/x   # diagnostic report
+bun run cli judge                      # score pending attempts
+bun run test                           # Vitest and bun test
+bun run typecheck
 ```
 
-Optional filters are `--model`, `--variant`, `--category`, and `--task` (exact
-matches). `--baseline` defaults to `autonomous`. Without study IDs the command
-uses the newest study; select explicit IDs for comparisons across suites. Study
-prefixes must be unambiguous. `--snapshot` works offline and accepts existing
-research v1 snapshots as well as diagnostic v2 snapshots. No database migration,
-re-upload, or new scoring run is required.
+Run everything from the repository root.
 
-The overview shows passed, failed, and excluded attempts, plus time, memory, and
-temperature for each model and variant. The time chart shows separate medians
-for successful completions and failed attempts. Each study page includes task category
-summaries, a timing matrix, matched variant changes, and links to task matrices.
+## Documentation
 
-Use the CSV files for per-task metrics, individual attempts, timing, resource
-samples, tool calls, checks, and model configuration. `snapshot.json` preserves
-the source records for offline replay. Older snapshots retain stored peaks and
-show unavailable averages when the corresponding samples are absent.
-
-`report` uses the same layout for a single study. Scripts can still request one
-specific resource timeline with `report --run ID`. `research-report` links to
-the same diagnostics under `diagnostics/`.
-
-In the interactive CLI, **Generate full report** asks only for a save folder.
-**Generate report across studies** asks for the studies and save folder.
-Escape goes back one step. For model, variant, task, or baseline overrides, use
-the `diagnose` command flags above.
-
-See [metric definitions and limitations](docs/DIAGNOSTICS.md) for interpretation.
+- [Setup](docs/setup.md): install, settings, local and Cloudflare setup.
+- [Usage](docs/usage.md): every command, outputs, judge, snapshots.
+- [Command line reference](docs/cli.md): each command with its flags, examples and exit codes.
+- [Interactive menu](docs/menu.md): each menu item and key.
+- [Local server](docs/local_server.md): run, configure, back up and reset the server that needs no Cloudflare.
+- [Sync](docs/sync.md): copy results between the local server and the cloud Worker.
+- [Database](docs/database.md): tables, migrations, inspecting and backing up data.
+- [API](docs/api.md): HTTP routes for the runner and the tools.
+- [Diagnostics](docs/diagnostics.md): what the report metrics and figures mean.
+- [Reproducibility](docs/reproducibility.md): what is deterministic, a checklist, and known issues.
+- [Troubleshooting](docs/troubleshooting.md): error messages and fixes.

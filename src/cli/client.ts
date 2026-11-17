@@ -16,6 +16,7 @@ export class Client {
   constructor(
     private readonly base: string,
     private readonly token: string,
+    private readonly writeToken?: string,
   ) {}
 
   static fromEnv(scope: "read" | "write" = "read"): Client {
@@ -23,17 +24,19 @@ export class Client {
     const token = process.env[scope === "read" ? "READ_TOKEN" : "WRITE_TOKEN"];
     if (!url) throw new Error("WORKER_URL is missing");
     if (!token) throw new Error(`${scope === "read" ? "READ_TOKEN" : "WRITE_TOKEN"} is missing`);
-    return new Client(url, token);
+    return new Client(url, token, scope === "read" ? process.env.WRITE_TOKEN : token);
   }
 
   private async request(method: string, path: string, params?: Params, body?: unknown): Promise<any> {
+    const token = method === "GET" ? this.token : this.writeToken;
+    if (!token) throw new Error("WRITE_TOKEN is missing");
     const url = new URL(path, this.base);
     for (const [key, value] of Object.entries(params ?? {})) {
       if (value !== undefined) url.searchParams.set(key, String(value));
     }
     const response = await fetch(url, {
       method,
-      headers: { authorization: `Bearer ${this.token}`, "content-type": "application/json" },
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     const data = await response.json().catch(() => ({}));
@@ -61,7 +64,9 @@ export class Client {
     do {
       const page = await this.get(path, { ...params, limit: 500, after });
       rows.push(...page.rows);
-      after = page.next ?? undefined;
+      const next: string | undefined = page.next ?? undefined;
+      if (next !== undefined && next === after) throw new Error(`${path} returned the same cursor twice`);
+      after = next;
     } while (after);
     return rows;
   }

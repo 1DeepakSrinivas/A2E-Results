@@ -4,6 +4,7 @@ import { parseArgs } from "node:util";
 import { Client } from "./client";
 import { generateDiagnostics } from "./diagnostics";
 import { generateResearch } from "./research";
+import { syncCommand } from "./sync";
 import {
   exportCommand,
   importCommand,
@@ -25,16 +26,18 @@ const USAGE = `a2e-results [command] [options]
   research-report [--studies ID,ID,... | --snapshot FILE] [--out DIR]   combined research report
   report [--study ID] [--device D] [--out DIR] [--run ID]
   judge-probe [--config judge.toml]    try each structured-output strategy once against the configured model
+  sync pull|push [--cloud-url URL]     copy results between the cloud Worker and the server at WORKER_URL
   import --db PATH                     one-time import of a local native.sqlite3 (needs WRITE_TOKEN)
 
 --device is rpi (or pi3bplus) or mac. Without --study it picks the newest run on that device.
-Environment: WORKER_URL, READ_TOKEN, WRITE_TOKEN (import), OPENROUTER_API_KEY (judge)
+Environment: WORKER_URL, READ_TOKEN, WRITE_TOKEN (import, sync), CLOUD_URL, CLOUD_READ_TOKEN, CLOUD_WRITE_TOKEN (sync), OPENROUTER_API_KEY (judge)
 `;
 
 async function main(argv: string[]) {
   const [command, ...rest] = argv;
   const { values } = parseArgs({
     args: rest,
+    allowPositionals: true,
     options: {
       study: { type: "string" },
       studies: { type: "string" },
@@ -51,6 +54,7 @@ async function main(argv: string[]) {
       out: { type: "string" },
       run: { type: "string" },
       db: { type: "string" },
+      "cloud-url": { type: "string" },
       config: { type: "string", default: "judge.toml" },
       calibration: { type: "string" },
     },
@@ -102,6 +106,8 @@ async function main(argv: string[]) {
       return reportCommand(Client.fromEnv(), values);
     case "judge-probe":
       return probeCommand(config);
+    case "sync":
+      return syncCommand(rest[0], values["cloud-url"]);
     case "import":
       return importCommand(Client.fromEnv("write"), values.db);
     default:

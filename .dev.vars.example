@@ -1,0 +1,6 @@
+## Generate using (run twice, once per token)
+# openssl rand 32 | shasum -a 256 | awk '{print $1}'
+# openssl rand 32 | openssl dgst -sha256 | awk '{print $2}' 
+
+READ_TOKEN=replace-with-a-long-random-value
+WRITE_TOKEN=replace-with-a-different-long-random-value

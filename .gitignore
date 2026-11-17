@@ -4,3 +4,6 @@ node_modules
 .env
 reports
 judge.toml
+data/
+backup.sql
+.DS_Store

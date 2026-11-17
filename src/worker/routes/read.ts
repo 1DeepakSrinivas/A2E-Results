@@ -19,15 +19,29 @@ const TABLES: Record<string, TableSpec> = {
   judge_calls: { from: "judge_calls", filters: ["run_id", "purpose"], order: ["id"] },
 };
 
+const nonNull = (column: string) => `COALESCE(${column}, '')`;
+
 const VIEWS: Record<string, TableSpec> = {
   v_run_summary: {
     from: "v_run_summary",
     filters: ["study", "model", "variant", "category", "phase", "state", "status"],
     order: ["id"],
   },
-  v_category_success: { from: "v_category_success", filters: ["study"], order: [] },
-  v_failures: { from: "v_failures", filters: ["study"], order: [] },
-  v_resources: { from: "v_resources", filters: ["study", "device", "power_modeled"], order: [] },
+  v_category_success: {
+    from: "v_category_success",
+    filters: ["study"],
+    order: ["study", "model", "variant", "context", "category"].map(nonNull),
+  },
+  v_failures: {
+    from: "v_failures",
+    filters: ["study"],
+    order: ["study", "model", "variant", "context", "failure_class"].map(nonNull),
+  },
+  v_resources: {
+    from: "v_resources",
+    filters: ["study", "device", "power_modeled"],
+    order: ["study", "device", "power_modeled", "model", "variant", "context"].map(nonNull),
+  },
 };
 
 const LIGHT_RUN_COLUMNS = `id,study,job,attempt,state,phase,model,context,variant,mode,repeat_index,case_id,category,split,

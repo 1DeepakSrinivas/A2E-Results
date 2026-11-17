@@ -1,10 +1,10 @@
 # Worker API for the A2E runner
 
-This page describes the HTTP API that the A2E runner uses to send results to D1. The Rust client in A2E should follow it. Every request goes to the Worker, never to D1 directly.
+This page describes the HTTP API that the A2E runner uses to send results to D1. The same API is served by the local Bun server (`bun run serve`), so the runner only needs a different `WORKER_URL`. The Rust client in A2E should follow it. Every request goes to the Worker, never to D1 directly.
 
 ## Authentication
 
-Every request needs an `authorization: Bearer <token>` header. The runner uses `WRITE_TOKEN`. The analysis tools in this repository use `READ_TOKEN`. A token only works on the routes of its own kind, so the write token cannot read and the read token cannot post runs.
+Every request needs an `authorization: Bearer <token>` header. The runner uses `WRITE_TOKEN`. The analysis tools in this repository use `READ_TOKEN`. A token only works on the routes of its own kind, so the write token cannot read and the read token cannot post runs. The judge writes `POST /v1/judgments`, `POST /v1/judge_calls` and `PUT /v1/studies/:id/judge_config` also need the write token, so judging needs both tokens.
 
 A missing token gives 401. A wrong token, or a token of the wrong kind, gives 403.
 
@@ -28,7 +28,7 @@ The runner makes all ids itself, so it never has to read from D1.
 - A run id is any unique text. The importer uses `<study first 12 characters>-<job first 16 characters>-<attempt>`. Use the same form in the Rust client so a retry always sends the same id.
 - A model load id is any unique text, e.g., `<study first 12 characters>-load-<number>`.
 
-Every write ignores rows that already exist. Sending the same request twice stores the data once, and the response shows `inserted: 0` the second time. So when a request fails or times out, send it again unchanged.
+Every runner write ignores rows that already exist. Sending the same request twice stores the data once, and the response shows `inserted: 0` the second time. So when a request fails or times out, send it again unchanged. A study that is sent again with a different definition is also ignored, so use a new study id for a changed definition. `POST /v1/judgments` is the exception, because it replaces the link between a run and its judgment.
 
 ## Posting order
 
@@ -44,7 +44,7 @@ The Worker has no read route for the runner. The runner keeps a small local file
 
 If the network is down, the runner should keep unposted attempts in a local folder and send them later.
 
-## Routes for the runner
+## Routes that need the write token
 
 | Method and path | Body | Notes |
 |---|---|---|
@@ -53,6 +53,9 @@ If the network is down, the runner should keep unposted attempts in a local fold
 | `POST /v1/loads/:id/samples` | `{ samples[] }` | For a large series that does not fit in the load request. |
 | `POST /v1/runs` | `{ run, turns[], tool_calls[], checks[], samples[] }` | One finished attempt, stored in one transaction. |
 | `POST /v1/runs/:id/samples` | `{ samples[] }` | More samples for a run that was already posted. |
+| `POST /v1/judgments` | `{ run_id, cache_key, rubric, config, response }` | Stores a judgment for a run. Sent by the judge. |
+| `POST /v1/judge_calls` | `{ run_id?, purpose, rubric, calls[] }` | Stores the log of requests sent to the judge model. |
+| `PUT /v1/studies/:id/judge_config` | `{ config }` | Fixes the judge settings of a study. A different value later gives 409. |
 
 The response to every write is `{ "id": "...", "inserted": <number of rows stored> }`.
 
@@ -82,9 +85,6 @@ These need the read token.
 | `GET /v1/views/:name` | `v_run_summary`, `v_category_success`, `v_failures` or `v_resources`. Add `light=1` to `v_run_summary` to leave out the long text columns. Filter `v_resources` by `study`, `device` or `power_modeled`. See below for coverage and per-success costs. |
 | `GET /v1/judge/pending` | Attempts that wait for a judge, with their case and tool calls. |
 | `GET /v1/judgments/:key` | A stored judgment, used as a cache. |
-| `POST /v1/judgments` | Stores a judgment for a run. |
-| `POST /v1/judge_calls` | Stores the log of requests sent to the judge model. |
-| `PUT /v1/studies/:id/judge_config` | Fixes the judge settings of a study. A different value later gives 409. |
 
 List routes take equality filters such as `study`, `run_id` and `model`, a `limit` up to 1000, and an `after` cursor. A response has `rows` and `next`. When `next` is not null, send it back as `after` to get the next page.
 

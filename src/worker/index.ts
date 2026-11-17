@@ -31,9 +31,9 @@ const ROUTES: Route[] = [
   route("GET", "/v1/views/:name", "read", (_req, env, [name], url) => listView(env.DB, name, url)),
   route("GET", "/v1/judge/pending", "read", (_req, env, _p, url) => pendingJudge(env.DB, url)),
   route("GET", "/v1/judgments/:key", "read", (_req, env, [key]) => getJudgment(env.DB, key)),
-  route("POST", "/v1/judgments", "read", (req, env) => postJudgment(req, env.DB)),
-  route("POST", "/v1/judge_calls", "read", (req, env) => postJudgeCalls(req, env.DB)),
-  route("PUT", "/v1/studies/:id/judge_config", "read", (req, env, [id]) => putJudgeConfig(req, env.DB, id)),
+  route("POST", "/v1/judgments", "write", (req, env) => postJudgment(req, env.DB)),
+  route("POST", "/v1/judge_calls", "write", (req, env) => postJudgeCalls(req, env.DB)),
+  route("PUT", "/v1/studies/:id/judge_config", "write", (req, env, [id]) => putJudgeConfig(req, env.DB, id)),
   route("GET", "/v1/:table", "read", (_req, env, [table], url) => listTable(env.DB, table, url)),
 ];
 
