@@ -131,7 +131,7 @@ The last four figures describe the raw data and choose no threshold or summary:
 | `prompt-size` | turns | Prompt tokens against the number of tools shown, on the first call of each attempt. |
 | `tools` | calls | Which tools each model called and whether the call ran, failed or was rejected. |
 
-The page also has a "Relations in the attempt data" table of Spearman rank correlations between per-attempt measures, for all models and for each model. It reports the value and the number of attempts and makes no claim about cause.
+Temperature and paging figures, the "Relations in the attempt data" table and the model architecture notes sit under "Secondary measures" at the end of each study page, after the main results. Page fault counts, minimum available memory, temperature change, deadline thresholds and the HTTP residual are in the CSV files, not the main tables. Paging still shows in the run checks and the hardware figure, because weights paged from storage make the times meaningless. The relations table gives Spearman rank correlations between per-attempt measures, for all models and for each model. It reports the value and the number of attempts and makes no claim about cause.
 
 A condition in which no model call completed is drawn as one marked line that says why, instead of a row of zero bars. Figures that would be mostly zeros or "n/a" are not drawn.
 
