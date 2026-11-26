@@ -162,6 +162,13 @@ describe("edge diagnostics", () => {
     expect(
       outcome(row("x", { status: "awaiting_judge", passed: 0, verdict: null })),
     ).toBe("pending");
+    // Matches v_run_summary: provisional verdicts are scored and partial is a failure
+    expect(
+      outcome(row("p", { status: "awaiting_judge", passed: 1, pending: 0, verdict: "pass", provisional: 1 })),
+    ).toBe("passed");
+    expect(
+      outcome(row("q", { status: "awaiting_judge", passed: 0, pending: 0, verdict: "partial" })),
+    ).toBe("failed");
   });
   test("prefill excludes cached tokens and timing components do not add inference twice", () => {
     const x = a(

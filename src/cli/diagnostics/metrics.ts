@@ -55,14 +55,9 @@ export function outcome(
 ): "passed" | "failed" | "pending" | "excluded" | "unknown" {
   if (r.state === "interrupted" || isExcluded(r)) return "excluded";
   if (r.state !== "complete") return "unknown";
-  if (isOne(r.pending) || isOne(r.provisional) || r.verdict === "unscored")
-    return "pending";
-  if (
-    r.status === "awaiting_judge" &&
-    r.verdict !== "pass" &&
-    r.verdict !== "fail"
-  )
-    return "pending";
+  // Same rule as v_run_summary: a provisional verdict is scored, and partial is a failure
+  if (isOne(r.pending) || r.verdict === "unscored") return "pending";
+  if (r.status === "awaiting_judge" && r.verdict == null) return "pending";
   if (
     r.status === "success" ||
     isOne(r.passed) ||
@@ -305,6 +300,7 @@ export function summarize(rows: Attempt[]) {
     successes: success.length,
     failures: failures.length,
     pending: rows.filter((r) => r.outcome === "pending").length,
+    provisional: rows.filter((r) => r.outcome !== "pending" && isOne(r.provisional) && r.verdict != null).length,
     excluded: rows.filter((r) => r.outcome === "excluded").length,
     unknown: rows.filter((r) => r.outcome === "unknown").length,
     successRate: balanced((r) =>

@@ -28,6 +28,8 @@ export interface Assessment {
   maximum: number;
   verdict: "pass" | "partial" | "fail" | "unscored";
   assessment: Row;
+  /** Evidence ids the judge cited that are not in the packet; they were dropped. */
+  unknown_evidence_ids: string[];
 }
 
 export class Rubric {
@@ -147,12 +149,13 @@ export class Rubric {
         .filter((id: unknown): id is string => typeof id === "string"),
     );
     const scores: number[] = [];
+    const unknown = new Set<string>();
     for (const d of this.data.dimensions) {
       const item = value.dimensions[d.name];
       if (!item.reason.trim()) throw new Error("judge omitted score explanation");
-      for (const id of item.evidence_ids) {
-        if (!ids.has(id)) throw new Error("judge fabricated an evidence identifier");
-      }
+      // A wrong id is dropped and recorded rather than discarding the whole verdict
+      for (const id of item.evidence_ids) if (!ids.has(id)) unknown.add(id);
+      item.evidence_ids = item.evidence_ids.filter((id) => ids.has(id));
       scores.push(item.score);
     }
     const total = scores.reduce((a, b) => a + b, 0);
@@ -163,6 +166,6 @@ export class Rubric {
     else if (central || total < t.fail_below) verdict = "fail";
     else if (total >= t.pass_total && scores.every((s) => s >= t.pass_each)) verdict = "pass";
     else verdict = "partial";
-    return { total, maximum: this.maximum, verdict, assessment: value };
+    return { total, maximum: this.maximum, verdict, assessment: value, unknown_evidence_ids: [...unknown] };
   }
 }
