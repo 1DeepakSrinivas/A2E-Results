@@ -84,7 +84,7 @@ The judge scores attempts that have no verdict. It sends each packet to OpenRout
 2. Run `bun run cli judge-probe`, and set `structured` to the first mode that works.
 3. Run `bun run cli judge --calibration calibration.json`.
 
-Without `--calibration`, every verdict is provisional. Judging spends money, and the interactive menu asks for confirmation first.
+Without `--calibration`, every verdict is provisional. A provisional verdict still counts in the success numbers, and the report says how many attempts it covers, so judged cases no longer drop out of the results. A judge that cites an evidence id that is not in the packet keeps its verdict; the id is dropped and listed under `unknown_evidence_ids`. Judging spends money, and the interactive menu asks for confirmation first.
 
 ### judge.toml
 

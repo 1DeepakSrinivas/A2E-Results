@@ -39,13 +39,16 @@ test("an unsupported central claim overrides perfect scores", () => {
   expect(rubric.assess(a, evidence).verdict).toBe("unscored");
 });
 
-test("invalid scores and fabricated evidence are rejected", () => {
+test("invalid scores are rejected and unknown evidence ids are dropped and recorded", () => {
   const a: any = assessment([4, 4, 4, 4]);
   a.dimensions.factual_support.score = 5;
   expect(() => rubric.assess(a, evidence)).toThrow();
   const b: any = assessment([4, 4, 4, 4]);
-  b.dimensions.citation_accuracy.evidence_ids = ["invented"];
-  expect(() => rubric.assess(b, evidence)).toThrow("fabricated");
+  b.dimensions.citation_accuracy.evidence_ids = ["invented", "s1"];
+  const result = rubric.assess(b, evidence);
+  expect(result.verdict).toBe("pass");
+  expect(result.unknown_evidence_ids).toEqual(["invented"]);
+  expect(result.assessment.dimensions.citation_accuracy.evidence_ids).toEqual(["s1"]);
   expect(() => rubric.assess({ verdict: "pass" }, evidence)).toThrow();
 });
 

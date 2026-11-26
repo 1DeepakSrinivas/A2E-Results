@@ -5,6 +5,7 @@ import schema2 from "../../migrations/0002_power_modeled.sql?raw";
 import schema3 from "../../migrations/0003_scoring_fields.sql?raw";
 import power from "../../migrations/0004_power_modeled.sql?raw";
 import schema5 from "../../migrations/0005_turn_call_text.sql?raw";
+import schema6 from "../../migrations/0006_count_provisional_verdicts.sql?raw";
 
 const W = { authorization: "Bearer w-token", "content-type": "application/json" };
 const R = { authorization: "Bearer r-token", "content-type": "application/json" };
@@ -26,7 +27,7 @@ const run = (id: string, over: Record<string, unknown> = {}) => ({
 });
 
 beforeAll(async () => {
-  const statements = `${schema1}\n${schema2}\n${schema3}\n${power}\n${schema5}`.split(/;\s*\n/).map((s) => s.trim()).filter(Boolean);
+  const statements = `${schema1}\n${schema2}\n${schema3}\n${power}\n${schema5}\n${schema6}`.split(/;\s*\n/).map((s) => s.trim()).filter(Boolean);
   for (const sql of statements) await env.DB.prepare(sql).run();
   await call("PUT", "/v1/studies/s1", W, {
     definition: { suite: "t" },
@@ -284,6 +285,16 @@ describe("judging", () => {
     const row = after.data.rows.find((r: any) => r.id === "j1");
     expect(row).toMatchObject({ pending: 0, passed: 1, verdict: "pass" });
     expect((await call("GET", "/v1/judgments/k1", R)).data.response.verdict).toBe("pass");
+  });
+
+  it("counts a provisional verdict as scored and keeps it marked", async () => {
+    await call("POST", "/v1/runs", W, { run: run("j2", { status: "awaiting_judge" }) });
+    await call("POST", "/v1/judgments", W, {
+      run_id: "j2", cache_key: "k2", rubric: "retrieval_summary-v1", config: { model: "m" },
+      response: { verdict: "pass", provisional: true },
+    });
+    const view = await call("GET", "/v1/views/v_run_summary?light=1&study=s1", R);
+    expect(view.data.rows.find((r: any) => r.id === "j2")).toMatchObject({ pending: 0, passed: 1, provisional: 1 });
   });
 
   it("records judge calls, including calibration calls without a run", async () => {

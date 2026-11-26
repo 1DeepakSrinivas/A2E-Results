@@ -321,6 +321,8 @@ export async function renderDiagnostics(
     );
     let body = `[Report overview](../report.md)\n\n# ${title}\n\n${summary}`;
     body += `${total.attempts} measured attempts, ${total.pending} pending and ${total.excluded} excluded. Study ID: \`${esc(s.id)}\`.\n\n`;
+    if (total.provisional)
+      body += `${total.provisional} judged attempt${total.provisional > 1 ? "s use" : " uses"} a verdict from a judge that has not passed calibration, so ${total.provisional > 1 ? "those verdicts are" : "that verdict is"} provisional.\n\n`;
     const health = runHealth(s, rows);
     body += healthSection(health);
     if (failures.length)
