@@ -193,7 +193,7 @@ describe("edge diagnostics", () => {
     expect(x.http_residual_ms).toBe(100);
     expect(x.timingConsistent).toBe(true);
   });
-  test("energy is separated by source and unavailable with partial coverage", () => {
+  test("energy is separated by source and per success uses the attempts with a reading", () => {
     const xs = [
       a(row("a", { energy_j: 20, power_modeled: 0, power_scope: "device" })),
       a(row("b", { energy_j: null, power_modeled: 0, power_scope: "device" })),
@@ -205,7 +205,9 @@ describe("edge diagnostics", () => {
     ]);
     expect(y.measuredEnergy.totalJ).toBe(20);
     expect(y.modeledEnergy.totalJ).toBe(10);
-    expect(y.measuredEnergy.perSuccessJ).toBeNull();
+    expect(y.measuredEnergy.perSuccessJ).toBe(20);
+    expect(y.modeledEnergy.perSuccessJ).toBe(10);
+    expect(summarize(xs).measuredEnergy).toMatchObject({ perSuccessJ: 20, covered: 1, scored: 2 });
   });
   test("sample loading is not limited to failed or first forty attempts", async () => {
     const paths: string[] = [];

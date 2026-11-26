@@ -47,14 +47,14 @@ describe("research metrics", () => {
     });
     test("generates a read-only report with reconciled artifacts", async () => {
         const dir = await mkdtemp(join(tmpdir(), "research-test-"));
-        const rows = [row("a", "x", true), row("b", "x", false, { failure_class: "bad_answer" })];
+        const rows = [row("a", "x", true), row("b", "x", false, { failure_class: "bad_answer" }), row("ga", "x", true, { case_id: "a", variant: "guided" })];
         const client = { all: async (path: string, params: any = {}) => {
                 if (path === "/v1/studies")
                     return [{ id: "s", created_at: "2026-11-12", definition: JSON.stringify({ device: "mac", suite: { name: "test_filesystem" } }) }];
                 if (path === "/v1/views/v_run_summary")
                     return rows;
                 if (path === "/v1/cases")
-                    return rows.map(r => ({ id: r.case_id, category: "x", definition: JSON.stringify({ scope: { prompt: "Find <x> | [test]" } }) }));
+                    return rows.filter(r => r.variant === "autonomous").map(r => ({ id: r.case_id, category: "x", definition: JSON.stringify({ scope: { prompt: "Find <x> | [test]" } }) }));
                 if (path === "/v1/checks")
                     return [{ run_id: params.run_id, kind: "answer", passed: params.run_id === "a" ? 1 : 0, label: "answer" }];
                 return [];
@@ -69,8 +69,13 @@ describe("research metrics", () => {
             const replay = await generateResearch(undefined, { snapshot: join(dir, "snapshot.json"), out: join(dir, "replay") });
             expect(await readFile(replay.report, "utf8")).toBe(report);
             const metrics = JSON.parse(await readFile(join(dir, "metrics.json"), "utf8"));
-            expect(metrics[0].conditions[0].successes).toBe(1);
-            expect(metrics[0].conditions[0].failures).toBe(1);
+            const [autonomous] = metrics.studies[0].conditions.filter((c: any) => c.key.includes("autonomous"));
+            expect(autonomous.successes).toBe(1);
+            expect(autonomous.failures).toBe(1);
+            expect(autonomous.measures).toMatchObject({ seconds_per_success: 0.2, waste_share: 0.5, parse_failure_share: 0 });
+            expect(metrics.h1[0]).toMatchObject({ suite: "test_filesystem", test: { variants: [{ variant: "guided", cases: 1 }] } });
+            expect(report).toContain("### Preregistered measures");
+            expect(report).toContain("## H1: does the harness change the cost of a success?");
             expect(await readFile(join(dir, "plots/suite-1-model-1-reliability.svg"), "utf8")).toContain("50.0%");
         }
         finally {

@@ -13,9 +13,11 @@ legacy records do not establish execution speed. Execution resource summaries
 include valid measurements from unsuccessful attempts.
 
 Completion quantiles use timed successful attempts. Failure latency uses failed
-attempts. Total seconds per success divides all recorded known-outcome time by
-success count, and is unavailable for missing times or zero successes. It is an
-observed workload cost, not an estimate of retry-until-success latency.
+attempts. Total seconds per success is the preregistered `seconds_per_success`:
+wall time of all scored attempts, failures included, divided by successes. It is
+unavailable for missing times or zero successes. It is an observed workload cost,
+not an estimate of retry-until-success latency. Energy per success uses the
+scored attempts with a reading and reports how many had one.
 
 Deadline values average binary completion-within-deadline outcomes within tasks,
 then across tasks. Missing completion times are excluded from deadline denominators.

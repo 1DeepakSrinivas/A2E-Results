@@ -1,4 +1,4 @@
-import { outcome } from "../outcome";
+import { measures, outcome } from "../outcome";
 import { isOne, mean, percentile, type Row } from "../util";
 
 export interface Study {
@@ -246,11 +246,7 @@ export function summarize(rows: Attempt[]) {
       ),
     };
   };
-  const allCosts = rows.filter((r) => r.outcome !== "unknown");
-  const costPerSuccess = ratio(
-    sumComplete(allCosts.map((r) => r.wall_ms)),
-    success.length,
-  );
+  const prereg = measures(rows);
   const energy = (modeled: boolean) => {
     const xs = measured.filter((r) =>
       modeled
@@ -259,6 +255,7 @@ export function summarize(rows: Attempt[]) {
     );
     const scopes = new Set(xs.map((r) => r.power_scope).filter(Boolean));
     const count = xs.filter((r) => nonnegative(r.energy_j) !== null).length;
+    const cost = measures(xs).joules_per_success;
     return {
       attempts: xs.length,
       available: count,
@@ -267,13 +264,10 @@ export function summarize(rows: Attempt[]) {
         scopes.size === 1
           ? sumComplete(xs.map((r) => nonnegative(r.energy_j)))
           : null,
-      perSuccessJ:
-        scopes.size === 1 && xs.length === rows.length
-          ? ratio(
-              sumComplete(xs.map((r) => nonnegative(r.energy_j))),
-              success.length,
-            )
-          : null,
+      // Over the scored attempts with a reading; covered / scored is the coverage
+      perSuccessJ: scopes.size === 1 ? cost.per_success : null,
+      covered: cost.covered,
+      scored: cost.scored,
     };
   };
   return {
@@ -309,8 +303,10 @@ export function summarize(rows: Attempt[]) {
       failures.map((r) => r.wall_ms),
       0.5,
     ),
-    totalSecondsPerSuccess:
-      costPerSuccess === null ? null : costPerSuccess / 1000,
+    totalSecondsPerSuccess: prereg.seconds_per_success,
+    wasteShare: prereg.waste_share,
+    parseFailureShare: prereg.parse_failure_share,
+    cpuSecondsPerSuccess: prereg.cpu_seconds_per_success,
     taskMeanWallMs: balanced((r) => r.wall_ms),
     components: Object.fromEntries(
       Object.keys(rows[0]?.components ?? {}).map((k) => [
