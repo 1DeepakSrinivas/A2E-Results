@@ -6,6 +6,7 @@ import schema3 from "../../migrations/0003_scoring_fields.sql?raw";
 import power from "../../migrations/0004_power_modeled.sql?raw";
 import schema5 from "../../migrations/0005_turn_call_text.sql?raw";
 import schema6 from "../../migrations/0006_count_provisional_verdicts.sql?raw";
+import schema7 from "../../migrations/0007_one_outcome_rule.sql?raw";
 
 const W = { authorization: "Bearer w-token", "content-type": "application/json" };
 const R = { authorization: "Bearer r-token", "content-type": "application/json" };
@@ -27,7 +28,7 @@ const run = (id: string, over: Record<string, unknown> = {}) => ({
 });
 
 beforeAll(async () => {
-  const statements = `${schema1}\n${schema2}\n${schema3}\n${power}\n${schema5}\n${schema6}`.split(/;\s*\n/).map((s) => s.trim()).filter(Boolean);
+  const statements = `${schema1}\n${schema2}\n${schema3}\n${power}\n${schema5}\n${schema6}\n${schema7}`.split(/;\s*\n/).map((s) => s.trim()).filter(Boolean);
   for (const sql of statements) await env.DB.prepare(sql).run();
   await call("PUT", "/v1/studies/s1", W, {
     definition: { suite: "t" },
@@ -205,7 +206,7 @@ describe("power", () => {
     expect(runs.data.rows.find((r: any) => r.id === "pw5").energy_j).toBeNull();
   });
 
-  it("leaves each per-success cost null when a success lacks its reading", async () => {
+  it("computes each per-success cost over the scored attempts that have its reading", async () => {
     const study = "power-coverage";
     await call("PUT", `/v1/studies/${study}`, W, { definition: { device: "mac" } });
     const put = (id: string, over: Record<string, unknown>) =>
@@ -217,8 +218,8 @@ describe("power", () => {
 
     const view = await call("GET", `/v1/views/v_resources?study=${study}`, R);
     expect(view.data.rows.find((r: any) => r.variant === "baseline")).toMatchObject({
-      successes: 2, energy_j: 20, energy_reported: 1, cpu_reported: 1,
-      joules_per_success: null, cpu_seconds_per_success: null,
+      successes: 2, energy_j: 20, energy_reported: 1, energy_scored: 1, cpu_reported: 1,
+      joules_per_success: 20, cpu_seconds_per_success: 4,
     });
     expect(view.data.rows.find((r: any) => r.variant === "energy-only")).toMatchObject({
       successes: 2, energy_reported: 2, cpu_reported: 0,

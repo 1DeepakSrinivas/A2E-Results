@@ -88,6 +88,8 @@ const FIGURES: [string, string][] = [
   ["-prompt-size.svg", "How much each extra tool adds to the prompt for each model's template."],
   ["-tools.svg", "Which tools were called and what happened to the calls."],
 ];
+// Figures shown under secondary measures
+const SECONDARY = ["-timeline.svg", "-constraints.svg"];
 function figurePriority(name: string): number {
   const i = FIGURES.findIndex(([suffix]) => name.endsWith(suffix));
   return i < 0 ? FIGURES.length : i;
@@ -214,7 +216,7 @@ export async function renderDiagnostics(
         m.failures === 0 ? "No failures" : sec(m.failureMedianMs),
         mib(m.resources.combined_bytes.mean),
         mib(m.resources.combined_bytes.maxPeak),
-        num(m.resources.temperature_c.mean),
+        m.totalSecondsPerSuccess === null ? "n/a" : m.totalSecondsPerSuccess.toFixed(2),
       ]);
       const unsuccessful = rs.filter(
         (r) => r.outcome === "failed" || r.outcome === "excluded",
@@ -310,7 +312,7 @@ export async function renderDiagnostics(
             "Median failed attempt (s)",
             "Avg. memory (MiB)",
             "Peak memory (MiB)",
-            "Avg. temp. (°C)",
+            "Seconds per success",
           ],
           summaryRows,
         )
@@ -358,10 +360,12 @@ export async function renderDiagnostics(
           ],
           categorySummary,
         );
+    // Secondary measures go after the main results
+    let appendix = "";
     const related = relations(s, rows);
     if (related.length)
-      body +=
-        "## Relations in the attempt data\n\n" +
+      appendix +=
+        "### Relations in the attempt data\n\n" +
         table(["Measures", "Attempts from", "Spearman rank correlation", "Attempts"], related) +
         "Rank correlation runs from -1 to 1 and only says whether two measures rise and fall together across attempts. It does not show cause, and a value from few attempts is unstable. Pairs with fewer than five attempts are left out.\n\n";
     const figures = plots(s, rows, `study-${serial}`, changes);
@@ -374,7 +378,9 @@ export async function renderDiagnostics(
       if (name.includes("-tasks-")) taskFigures.push(name);
       else {
         const caption = figureCaption(name);
-        body += `![${name}](../plots/${name})\n\n${caption ? `${caption}\n\n` : ""}`;
+        const text = `![${name}](../plots/${name})\n\n${caption ? `${caption}\n\n` : ""}`;
+        if (SECONDARY.some((suffix) => name.endsWith(suffix))) appendix += text;
+        else body += text;
       }
     }
     if (taskFigures.length) {
@@ -386,7 +392,8 @@ export async function renderDiagnostics(
           .replaceAll("-", " ")}](../plots/${name})\n`;
       body += "\n";
     }
-    body += "## Model architecture\n\n";
+    body += appendix ? `## Secondary measures\n\nTemperature, paging and their correlations describe the run, not the preregistered results.\n\n${appendix}` : "";
+    body += "### Model architecture\n\n";
     for (const model of new Set(rows.map((r) => r.model))) {
       const a = architecture(model, s.definition);
       body += `- **${esc(model)}**. ${a.profile ? `${esc(a.profile.architecture)} ${esc(a.profile.implications)} [Publisher model card](${a.profile.source}).` : "Architecture details are unavailable."}\n`;

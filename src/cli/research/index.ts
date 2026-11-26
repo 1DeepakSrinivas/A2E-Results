@@ -3,7 +3,8 @@ import { enrich } from "../diagnostics/data";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Client } from "../client";
-import { isExcluded, isOne, mean, type Row } from "../util";
+import { equivalence, judgeAgreement, measures, outcome, type Cost, type Equivalence } from "../outcome";
+import { isOne, mean, type Row } from "../util";
 import { balanced, buckets, checkRates, compareTasks, condition, eligible, failed, failureClass, interval, label, numeric, resourceStats, selectExamples, taskRates, validate } from "./metrics";
 import { figures } from "./plots";
 export interface StudyData {
@@ -26,6 +27,28 @@ const ciText = (ci: [
     number
 ] | null) => ci ? `${percent(ci[0])} to ${percent(ci[1])}${ci[0] === ci[1] ? " (collapsed)" : ""}` : "n/a";
 const short = (x: unknown, n = 220) => { const s = String(x ?? ""); return s.length > n ? s.slice(0, n) + " [shortened]" : s; };
+const coverage = (c: Cost, digits = 2) => c.per_success === null ? `n/a (${c.covered}/${c.scored})` : `${c.per_success.toFixed(digits)} (${c.covered}/${c.scored})`;
+const mib = (n: number | null) => n === null ? "n/a" : (n / 1048576).toFixed(0);
+const withDevice = (s: StudyData) => s.rows.map(r => ({ ...r, device: s.definition.device }));
+// H1 per suite, pooled over the devices that ran it; each device stays its own cell
+export function suiteTests(data: StudyData[]): { suite: string; test: Equivalence }[] {
+    return [...buckets(data, s => String(s.definition.suite?.name ?? s.id))].map(([suite, ss]) => ({ suite, test: equivalence(ss.flatMap(withDevice)) }))
+        .filter(x => x.test.variants.length);
+}
+const ratioText = (x: number | null) => x === null ? "n/a" : x.toFixed(3);
+function h1Section(tests: { suite: string; test: Equivalence }[]): string {
+    if (!tests.length) return "";
+    let out = "## H1: does the harness change the cost of a success?\n\nPreregistered rule: per variant, the geometric mean over cells (device, model, context, category) of the `seconds_per_success` ratio to autonomous on shared cases, with a 90% interval from 2,000 case resamples within cells. Equivalent inside 1/1.10 to 1.10, differs when wholly outside or when the variant never succeeds where autonomous does.\n\n";
+    for (const { suite, test } of tests) {
+        out += `### ${esc(suite)}\n\nConclusion: **${test.conclusion ?? "n/a"}**.\n\n`;
+        out += table(["Variant", "Ratio", "90% interval", "Cells / cases", "Verdict"], test.variants.map(v => [v.variant, ratioText(v.ratio), v.interval ? `${ratioText(v.interval[0])} to ${ratioText(v.interval[1])}` : "n/a", `${v.cells} / ${v.cases}`, v.never_succeeds ? `${v.verdict} (never succeeds where autonomous does)` : v.verdict]));
+        const n = test.noise;
+        out += n.sufficient === null ? "Noise check: no baseline cell has two repeats with a success, so the margin is unchecked.\n\n"
+            : n.sufficient ? `Noise check passed: median SD of log seconds per success over ${n.cells} baseline cells is ${n.median_sd!.toFixed(3)}, under half of ln(1.10).\n\n`
+            : `Noise check failed: median SD of log seconds per success over ${n.cells} baseline cells is ${n.median_sd!.toFixed(3)}. At a margin of ${percent(n.margin)} the verdicts are ${n.variants.map(v => `${v.variant} ${v.verdict}`).join(", ")}, so the conclusion is **${n.conclusion}**.\n\n`;
+    }
+    return out;
+}
 async function mapLimit<T, U>(xs: T[], fn: (x: T) => Promise<U>): Promise<U[]> {
     const out: U[] = new Array(xs.length);
     let next = 0;
@@ -92,7 +115,7 @@ export async function renderResearch(data: StudyData[], details: {
     report += `Read-only extraction started ${started} and finished ${finished}. API reads are paginated and do not provide a transactional snapshot. Exact study IDs and extracted inputs are retained in snapshot.json.\n\n`;
     report += table(["Suite", "Device", "Tasks scored", "Scored", "Pending", "Excluded / interrupted"], data.map(s => {
         const measured = s.rows.filter(r => r.phase === "measured");
-        return [s.definition.suite?.name, s.definition.device, new Set(measured.filter(eligible).map(r => r.case_id)).size, measured.filter(eligible).length, measured.filter(r => r.state === "complete" && !isExcluded(r) && isOne(r.pending)).length, measured.filter(r => r.state !== "complete" || isExcluded(r)).length];
+        return [s.definition.suite?.name, s.definition.device, new Set(measured.filter(eligible).map(r => r.case_id)).size, measured.filter(eligible).length, measured.filter(r => outcome(r) === "pending").length, measured.filter(r => ["excluded", "unknown"].includes(outcome(r))).length];
     }));
     report += "## Observed findings\n\n";
     for (const s of main) {
@@ -100,6 +123,8 @@ export async function renderResearch(data: StudyData[], details: {
         report += `- ${esc(s.definition.suite?.name)} has ${failures.length} failures among ${s.rows.filter(eligible).length} scored attempts.${top ? ` The most frequent assigned class is ${esc(top[0])}, with ${top[1].length} attempts.` : ""}\n`;
     }
     report += "\nHeadline success weights categories equally. Repeats are averaged within tasks before tasks are averaged within categories. Assigned failure percentages instead count scored attempts.\n\n";
+    const tests = suiteTests(main);
+    report += h1Section(tests);
     let appendix = "# Results appendix\n\n";
     for (const [si, s] of main.entries()) {
         const name = s.definition.suite?.name ?? s.id;
@@ -110,7 +135,7 @@ export async function renderResearch(data: StudyData[], details: {
         report += "Categories with no scored observations remain unavailable. Headline values cover the categories shown in each row; rows with different coverage should not be ranked directly.\n\n";
         report += table(["Condition", "Success", "95% interval", "Categories", "Tasks", "Scored / pending"], groups.map(([, rs]) => {
             const tasks = taskRates(rs);
-            return [label(rs[0]), percent(balanced(tasks)), ciText(interval(tasks)), `${tasks.size}/${categories.length}`, [...tasks.values()].reduce((n, t) => n + t.size, 0), `${rs.filter(eligible).length} / ${rs.filter(r => r.state === "complete" && !isExcluded(r) && isOne(r.pending)).length}`];
+            return [label(rs[0]), percent(balanced(tasks)), ciText(interval(tasks)), `${tasks.size}/${categories.length}`, [...tasks.values()].reduce((n, t) => n + t.size, 0), `${rs.filter(eligible).length} / ${rs.filter(r => outcome(r) === "pending").length}`];
         }));
         const panels = new Map<string, string[]>();
         for (const [mi, [, rs]] of [...buckets(s.rows.filter(r => r.phase === "measured"), r => JSON.stringify([r.model, r.context]))].entries()) {
@@ -150,6 +175,10 @@ export async function renderResearch(data: StudyData[], details: {
         report += `${s.rows.filter(eligible).filter(r => !checkRuns.has(r.id)).length} scored attempts have no stored checks.\n\n`;
         report += "### Execution cost and memory\n\nTimes are seconds. Total time per success includes scored failures and requires complete wall-time coverage. Memory values are sampled combined process peaks in MiB.\n\n";
         report += table(["Condition", "Success median / p95 s", "Failure median / p95 s", "Total s / success", "Memory median / p95 MiB"], groups.map(([, rs]) => { const r = resourceStats(rs); return [label(rs[0]), `${seconds(r.successMedian)} / ${seconds(r.successP95)}`, `${seconds(r.failureMedian)} / ${seconds(r.failureP95)}`, seconds(r.timePerSuccess), `${number(r.memoryMedian)} / ${number(r.memoryP95)}`]; }));
+        report += "### Preregistered measures\n\nOver scored attempts, failures included. CPU and energy per success use the attempts with a reading, with covered / scored in brackets. Energy is " + (s.rows.some(r => isOne(r.power_modeled)) ? "modeled from CPU usage, not measured" : "the software estimate from the device") + ".\n\n";
+        report += table(["Condition", "Success", "s / success", "Waste share", "Parse failure share", "Peak RSS MiB", "CPU s / success", "J / success"], groups.map(([, rs]) => { const m = measures(rs.filter(r => r.phase === "measured")); return [label(rs[0]), percent(m.success_rate), number(m.seconds_per_success, 2), percent(m.waste_share), percent(m.parse_failure_share), mib(m.peak_rss_bytes), coverage(m.cpu_seconds_per_success), m.energy_kind === "mixed" ? "mixed sources, not pooled" : coverage(m.joules_per_success)]; }));
+        const agreement = judgeAgreement(s.rows.filter(r => r.phase === "measured" && r.verdict != null), s.checks);
+        if (agreement.runs) report += `Judge agreement with the deterministic checks: ${agreement.agree}/${agreement.runs} (${percent(agreement.rate)}). The judge only sees attempts whose checks passed, so this is the share it also passed.\n\n`;
         appendix += table(["Condition", "Passes / scored", "Pooled success", "Milestone mean (coverage)", "Mixed / repeated tasks", "Wall coverage", "Memory coverage / max MiB", "Limit exceeded / reported"], groups.map(([, rs]) => { const r = resourceStats(rs); return [label(rs[0]), `${r.successes}/${r.scored}`, percent(r.scored ? r.successes / r.scored : null), `${percent(r.milestone)} (${r.milestoneCoverage}/${r.scored})`, `${r.mixed}/${r.repeated}`, `${r.wallCoverage}/${r.scored}`, `${r.memoryCoverage}/${r.scored} / ${number(r.memoryMax)}`, `${r.limitExceeded}/${r.limitCoverage}`]; }));
         appendix += "### Category coverage\n\n" + table(["Condition", "Category", "Task mean success", "Scored tasks / configured tasks", "Scored attempts"], groups.flatMap(([, rs]) => categories.map(cat => { const t = taskRates(rs).get(cat); return [label(rs[0]), cat, percent(t ? mean([...t.values()]) : null), `${t?.size ?? 0}/${s.cases.filter(c => c.category === cat).length}`, rs.filter(r => eligible(r) && r.category === cat).length]; })));
         appendix += "### Assigned failure counts\n\n" + table(["Condition", "Class", "Count / scored", "Rate"], groups.flatMap(([, rs]) => [...buckets(rs.filter(failed), failureClass)].map(([cls, fs]) => [label(rs[0]), cls, `${fs.length}/${rs.filter(eligible).length}`, percent(fs.length / rs.filter(eligible).length)])));
@@ -182,7 +211,7 @@ export async function renderResearch(data: StudyData[], details: {
         appendix += `### ${esc(s.definition.suite?.name)} (${esc(s.definition.device)})\n\nStudy ${s.id}, created ${s.created}.\n\n`;
         appendix += table(["Field", "Reported / measured attempts"], ["wall_ms", "prefill_ms", "decode_ms", "cpu_time_ms", "combined_peak_bytes", "milestone_score", "energy_j", "peak_temperature_c"].map(k => [k, `${rs.filter(r => numeric(r[k])).length}/${rs.length}`]));
         appendix += table(["Power scope", "Attempts"], [...buckets(rs, r => r.power_scope || "unavailable")].map(([scope, x]) => [scope, x.length]));
-        appendix += table(["Excluded/interrupted reason", "Attempts"], [...buckets(rs.filter(r => r.state !== "complete" || isExcluded(r)), r => r.reason || r.status || r.state)].map(([reason, x]) => [reason, x.length]));
+        appendix += table(["Excluded/interrupted reason", "Attempts"], [...buckets(rs.filter(r => ["excluded", "unknown"].includes(outcome(r))), r => r.reason || r.status || r.state)].map(([reason, x]) => [reason, x.length]));
         appendix += table(["Model load", "Model", "Error"], s.loads.filter(l => l.error).map(l => [l.id, l.model, l.error]));
         appendix += "Environment and suite definition:\n\n```json\n" + JSON.stringify(s.definition, null, 2).replaceAll("```", "\\u0060\\u0060\\u0060") + "\n```\n\n";
     }
@@ -190,6 +219,9 @@ export async function renderResearch(data: StudyData[], details: {
     await writeFile(join(out, "report.md"), report);
     await writeFile(join(out, "appendix.md"), appendix);
     await writeFile(join(out, "snapshot.json"), JSON.stringify({ version: 1, started, finished, studies: data, examples: details }, null, 2));
-    await writeFile(join(out, "metrics.json"), JSON.stringify(data.map(s => ({ study: s.id, conditions: [...buckets(s.rows.filter(r => r.phase === "measured"), condition)].map(([key, rs]) => ({ key, success: balanced(taskRates(rs)), ci: interval(taskRates(rs)), ...resourceStats(rs) })), checks: checkRates(s.rows, s.checks) })), null, 2));
+    await writeFile(join(out, "metrics.json"), JSON.stringify({
+        studies: data.map(s => ({ study: s.id, device: s.definition.device, suite: s.definition.suite?.name, conditions: [...buckets(s.rows.filter(r => r.phase === "measured"), condition)].map(([key, rs]) => ({ key, success: balanced(taskRates(rs)), ci: interval(taskRates(rs)), ...resourceStats(rs), measures: measures(rs) })), checks: checkRates(s.rows, s.checks), judge_agreement: judgeAgreement(s.rows.filter(r => r.phase === "measured" && r.verdict != null), s.checks) })),
+        h1: tests,
+    }, null, 2));
     return { report: join(out, "report.md"), appendix: join(out, "appendix.md"), studies: data.map(s => s.id), infrastructureStudies: infrastructure.length, examples: details.length };
 }

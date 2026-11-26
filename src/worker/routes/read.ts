@@ -49,7 +49,7 @@ const LIGHT_RUN_COLUMNS = `id,study,job,attempt,state,phase,model,context,varian
   prompt_tokens,generated_tokens,cached_tokens,prefill_ms,decode_ms,http_ms,template_ms,tokenize_ms,parse_ms,validate_ms,
   tool_ms,tool_setup_ms,wall_ms,harness_other_ms,harness_peak_bytes,inference_peak_bytes,combined_peak_bytes,
   available_min_bytes,cpu_time_ms,minor_faults,major_faults,peak_temperature_c,throttled,energy_j,power_scope,power_modeled,
-  milestone_score,attempted_calls,abstained,expected_calls,sample_count,memory_exceeded,verdict,provisional,pending,passed,trace`;
+  milestone_score,attempted_calls,abstained,expected_calls,sample_count,memory_exceeded,verdict,provisional,excluded,pending,passed,outcome,trace`;
 
 const MAX_LIMIT = 1000;
 

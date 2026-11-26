@@ -1,6 +1,7 @@
 import type { Client } from "../client";
 import { clusterInterval } from "../stats";
-import { column, isExcluded, isOne, type Row } from "../util";
+import { isFailed, outcome } from "../outcome";
+import { column, isOne, type Row } from "../util";
 
 export interface Group {
   model: string;
@@ -90,16 +91,17 @@ export function groupAttempts(rows: Row[], definition: Row): { groups: Group[]; 
     let excluded = 0;
     for (const i of idx) {
       const r = rows[i];
-      if (isExcluded(r)) {
+      const o = outcome(r);
+      if (o === "excluded" || o === "unknown") {
         excluded++;
         continue;
       }
-      if (isOne(r.pending)) {
+      if (o === "pending") {
         pending++;
         continue;
       }
       scored++;
-      const pass = isOne(r.passed);
+      const pass = o === "passed";
       if (pass) passes++;
       perTask.set(r.case_id ?? "", [...(perTask.get(r.case_id ?? "") ?? []), pass ? 1 : 0]);
     }
@@ -177,7 +179,7 @@ export async function loadReport(client: Client, studyPrefix?: string, run?: str
   const calibration = judged.length ? judged.every((r) => !isOne(r.provisional)) : null;
 
   const failed: FailedAttempt[] = [];
-  for (const r of rows.filter((x) => !isOne(x.passed) && !isOne(x.pending) && !isExcluded(x))) {
+  for (const r of rows.filter(isFailed)) {
     const [checks, calls] = await Promise.all([
       client.all("/v1/checks", { run_id: r.id }),
       client.all("/v1/tool_calls", { run_id: r.id }),

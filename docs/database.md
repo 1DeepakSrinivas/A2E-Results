@@ -24,10 +24,12 @@ JSON values are stored as text. Booleans are stored as 0 and 1.
 
 | View | Use |
 |---|---|
-| `v_run_summary` | Latest attempt per job, with `verdict`, `pending` and `passed`. |
-| `v_category_success` | Pass counts per condition and category. |
+| `v_run_summary` | Latest attempt per job, with `verdict`, `excluded`, `pending`, `passed` and `outcome`. |
+| `v_category_success` | Scored, passed, pending and excluded counts per condition and category. |
 | `v_failures` | Failure classes per condition. |
-| `v_resources` | Resource use per device and power scope, with energy and CPU seconds per success. |
+| `v_resources` | Resource use per device and power scope, with energy and CPU seconds per success and their coverage. |
+
+`outcome` is `passed`, `failed`, `pending` (waiting for a verdict) or `excluded` (interrupted, or the harness or host failed). Every view counts from it, and `src/cli/outcome.ts` applies the same rule to rows from older databases.
 
 ## Migrations
 

@@ -47,7 +47,7 @@ metrics.json           computed metrics
 snapshot.json          source records for offline replay
 ```
 
-`research-report` adds `appendix.md`, `plots/suite-N-*.svg` and its own `snapshot.json` and `metrics.json`. `export` writes only `attempts.csv`, with the raw view columns. The `attempts.csv` in report folders has different columns, so do not mix the two.
+`research-report` adds `appendix.md`, `plots/suite-N-*.svg` and its own `snapshot.json` and `metrics.json`. Its report has the preregistered measures per condition (`success_rate`, `seconds_per_success`, `waste_share`, `parse_failure_share`, `peak_rss`, CPU and energy per success with coverage), judge agreement with the checks, and the H1 equivalence test per suite. `export` writes only `attempts.csv`, with the raw view columns. The `attempts.csv` in report folders has different columns, so do not mix the two.
 
 See [diagnostics.md](diagnostics.md) for what each metric and figure means.
 

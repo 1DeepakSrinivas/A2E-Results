@@ -1,5 +1,6 @@
 import { clusterInterval, flips, pairedInterval } from "./stats";
-import { isExcluded, isOne, mean, type Row } from "./util";
+import { isPassed, isScored, outcome } from "./outcome";
+import { isOne, mean, type Row } from "./util";
 
 export interface Overall {
   model: string;
@@ -84,10 +85,11 @@ export function summary(rows: Row[]): {
     const times: number[] = [];
     const perTask = new Map<string, number[]>();
     for (const r of rs) {
-      if (isExcluded(r)) excluded++;
-      else if (isOne(r.pending)) unscored++;
+      const o = outcome(r);
+      if (o === "excluded" || o === "unknown") excluded++;
+      else if (o === "pending") unscored++;
       else {
-        const pass = isOne(r.passed);
+        const pass = o === "passed";
         if (pass) successes++;
         const id = r.case_id ?? "";
         perTask.set(id, [...(perTask.get(id) ?? []), pass ? 1 : 0]);
@@ -187,12 +189,12 @@ export function overall(groups: GroupSummary[]): Overall[] {
 export function compare(rows: Row[]): Comparison[] {
   const rates = new Map<string, Map<string, Map<string, number[]>>>();
   for (const r of rows) {
-    if (r.phase !== "measured" || r.state !== "complete" || isExcluded(r) || isOne(r.pending)) continue;
+    if (r.phase !== "measured" || !isScored(r)) continue;
     const condition = JSON.stringify([r.study, r.model, r.context]);
     const byVariant = rates.get(condition) ?? new Map<string, Map<string, number[]>>();
     const byTask = byVariant.get(r.variant) ?? new Map<string, number[]>();
     const id = r.case_id ?? "";
-    byTask.set(id, [...(byTask.get(id) ?? []), isOne(r.passed) ? 1 : 0]);
+    byTask.set(id, [...(byTask.get(id) ?? []), isPassed(r) ? 1 : 0]);
     byVariant.set(r.variant, byTask);
     rates.set(condition, byVariant);
   }
