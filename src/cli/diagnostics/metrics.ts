@@ -1,4 +1,5 @@
-import { isExcluded, isOne, mean, percentile, type Row } from "../util";
+import { outcome } from "../outcome";
+import { isOne, mean, percentile, type Row } from "../util";
 
 export interface Study {
   id: string;
@@ -50,24 +51,7 @@ export function latestMeasured(rows: Row[]): Row[] {
   }
   return [...latest.values()].filter((r) => r.phase === "measured");
 }
-export function outcome(
-  r: Row,
-): "passed" | "failed" | "pending" | "excluded" | "unknown" {
-  if (r.state === "interrupted" || isExcluded(r)) return "excluded";
-  if (r.state !== "complete") return "unknown";
-  // Same rule as v_run_summary: a provisional verdict is scored, and partial is a failure
-  if (isOne(r.pending) || r.verdict === "unscored") return "pending";
-  if (r.status === "awaiting_judge" && r.verdict == null) return "pending";
-  if (
-    r.status === "success" ||
-    isOne(r.passed) ||
-    (r.status === "awaiting_judge" && r.verdict === "pass")
-  )
-    return "passed";
-  if (r.status || r.passed === 0 || r.passed === false) return "failed";
-  return "unknown";
-}
-
+export { outcome };
 export interface SampleMetric {
   mean: number | null;
   peak: number | null;

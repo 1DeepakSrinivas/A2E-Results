@@ -1,8 +1,9 @@
-import { isExcluded, isOne, mean, percentile, type Row } from "../util";
+import { isFailed, isPassed, isScored } from "../outcome";
+import { isOne, mean, percentile, type Row } from "../util";
 export const numeric = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 export const measured = (r: Row) => r.phase === "measured";
-export const eligible = (r: Row) => measured(r) && r.state === "complete" && !isExcluded(r) && !isOne(r.pending);
-export const failed = (r: Row) => eligible(r) && !isOne(r.passed);
+export const eligible = (r: Row) => measured(r) && isScored(r);
+export const failed = (r: Row) => measured(r) && isFailed(r);
 export const failureClass = (r: Row): string => r.failure_class || "unclassified_failure";
 export const condition = (r: Row): string => JSON.stringify([r.model, r.context, r.variant]);
 export const label = (r: Row): string => `${r.model} / ${r.variant} / ${r.context}`;
@@ -17,7 +18,7 @@ export function buckets<T>(items: T[], key: (x: T) => string): Map<string, T[]> 
 export type Tasks = Map<string, Map<string, number>>;
 export function taskRates(rows: Row[]): Tasks {
     return new Map([...buckets(rows.filter(eligible), r => r.category)].map(([cat, rs]) => [cat,
-        new Map([...buckets(rs, r => r.case_id)].map(([id, repeats]) => [id, mean(repeats.map(r => isOne(r.passed) ? 1 : 0))!])),
+        new Map([...buckets(rs, r => r.case_id)].map(([id, repeats]) => [id, mean(repeats.map(r => isPassed(r) ? 1 : 0))!])),
     ]));
 }
 export const balanced = (tasks: Tasks): number | null => mean([...tasks.values()].map(t => mean([...t.values()])!));
@@ -41,8 +42,8 @@ export function interval(tasks: Tasks): [
 }
 export function resourceStats(rows: Row[]) {
     const rs = rows.filter(eligible);
-    const success = rs.filter(r => isOne(r.passed));
-    const failure = rs.filter(r => !isOne(r.passed));
+    const success = rs.filter(isPassed);
+    const failure = rs.filter(isFailed);
     const values = (xs: Row[], key: string) => xs.map(r => r[key]).filter(numeric);
     const wall = values(rs, "wall_ms");
     const peaks = values(rs, "combined_peak_bytes").filter(n => n > 0).map(n => n / 1048576);
@@ -56,7 +57,7 @@ export function resourceStats(rows: Row[]) {
         timePerSuccess: success.length && wall.length === rs.length ? wall.reduce((a, b) => a + b, 0) / success.length : null,
         memoryMedian: percentile(peaks, .5), memoryP95: percentile(peaks, .95), memoryMax: peaks.length ? Math.max(...peaks) : null,
         memoryCoverage: peaks.length, limitCoverage: limits.length, limitExceeded: limits.filter(isOne).length,
-        repeated: repeats.length, mixed: repeats.filter(x => new Set(x.map(r => isOne(r.passed))).size > 1).length,
+        repeated: repeats.length, mixed: repeats.filter(x => new Set(x.map(isPassed)).size > 1).length,
         milestone: mean(values(rs, "milestone_score")), milestoneCoverage: values(rs, "milestone_score").length,
     };
 }
@@ -115,7 +116,7 @@ export function selectExamples(suites: {
 export function validate(rows: Row[], checks: Row[]) {
     const scored = rows.filter(eligible), failures = scored.filter(failed);
     const assigned = [...buckets(failures, failureClass).values()].reduce((n, x) => n + x.length, 0);
-    if (scored.filter(r => isOne(r.passed)).length + assigned !== scored.length)
+    if (scored.filter(isPassed).length + assigned !== scored.length)
         throw new Error("Outcome counts do not reconcile");
     if (checkRates(rows, checks).some(c => c.failures > c.denominator))
         throw new Error("Invalid check denominator");

@@ -3,7 +3,8 @@ import { enrich } from "../diagnostics/data";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Client } from "../client";
-import { isExcluded, isOne, mean, type Row } from "../util";
+import { outcome } from "../outcome";
+import { isOne, mean, type Row } from "../util";
 import { balanced, buckets, checkRates, compareTasks, condition, eligible, failed, failureClass, interval, label, numeric, resourceStats, selectExamples, taskRates, validate } from "./metrics";
 import { figures } from "./plots";
 export interface StudyData {
@@ -92,7 +93,7 @@ export async function renderResearch(data: StudyData[], details: {
     report += `Read-only extraction started ${started} and finished ${finished}. API reads are paginated and do not provide a transactional snapshot. Exact study IDs and extracted inputs are retained in snapshot.json.\n\n`;
     report += table(["Suite", "Device", "Tasks scored", "Scored", "Pending", "Excluded / interrupted"], data.map(s => {
         const measured = s.rows.filter(r => r.phase === "measured");
-        return [s.definition.suite?.name, s.definition.device, new Set(measured.filter(eligible).map(r => r.case_id)).size, measured.filter(eligible).length, measured.filter(r => r.state === "complete" && !isExcluded(r) && isOne(r.pending)).length, measured.filter(r => r.state !== "complete" || isExcluded(r)).length];
+        return [s.definition.suite?.name, s.definition.device, new Set(measured.filter(eligible).map(r => r.case_id)).size, measured.filter(eligible).length, measured.filter(r => outcome(r) === "pending").length, measured.filter(r => ["excluded", "unknown"].includes(outcome(r))).length];
     }));
     report += "## Observed findings\n\n";
     for (const s of main) {
@@ -110,7 +111,7 @@ export async function renderResearch(data: StudyData[], details: {
         report += "Categories with no scored observations remain unavailable. Headline values cover the categories shown in each row; rows with different coverage should not be ranked directly.\n\n";
         report += table(["Condition", "Success", "95% interval", "Categories", "Tasks", "Scored / pending"], groups.map(([, rs]) => {
             const tasks = taskRates(rs);
-            return [label(rs[0]), percent(balanced(tasks)), ciText(interval(tasks)), `${tasks.size}/${categories.length}`, [...tasks.values()].reduce((n, t) => n + t.size, 0), `${rs.filter(eligible).length} / ${rs.filter(r => r.state === "complete" && !isExcluded(r) && isOne(r.pending)).length}`];
+            return [label(rs[0]), percent(balanced(tasks)), ciText(interval(tasks)), `${tasks.size}/${categories.length}`, [...tasks.values()].reduce((n, t) => n + t.size, 0), `${rs.filter(eligible).length} / ${rs.filter(r => outcome(r) === "pending").length}`];
         }));
         const panels = new Map<string, string[]>();
         for (const [mi, [, rs]] of [...buckets(s.rows.filter(r => r.phase === "measured"), r => JSON.stringify([r.model, r.context]))].entries()) {
@@ -182,7 +183,7 @@ export async function renderResearch(data: StudyData[], details: {
         appendix += `### ${esc(s.definition.suite?.name)} (${esc(s.definition.device)})\n\nStudy ${s.id}, created ${s.created}.\n\n`;
         appendix += table(["Field", "Reported / measured attempts"], ["wall_ms", "prefill_ms", "decode_ms", "cpu_time_ms", "combined_peak_bytes", "milestone_score", "energy_j", "peak_temperature_c"].map(k => [k, `${rs.filter(r => numeric(r[k])).length}/${rs.length}`]));
         appendix += table(["Power scope", "Attempts"], [...buckets(rs, r => r.power_scope || "unavailable")].map(([scope, x]) => [scope, x.length]));
-        appendix += table(["Excluded/interrupted reason", "Attempts"], [...buckets(rs.filter(r => r.state !== "complete" || isExcluded(r)), r => r.reason || r.status || r.state)].map(([reason, x]) => [reason, x.length]));
+        appendix += table(["Excluded/interrupted reason", "Attempts"], [...buckets(rs.filter(r => ["excluded", "unknown"].includes(outcome(r))), r => r.reason || r.status || r.state)].map(([reason, x]) => [reason, x.length]));
         appendix += table(["Model load", "Model", "Error"], s.loads.filter(l => l.error).map(l => [l.id, l.model, l.error]));
         appendix += "Environment and suite definition:\n\n```json\n" + JSON.stringify(s.definition, null, 2).replaceAll("```", "\\u0060\\u0060\\u0060") + "\n```\n\n";
     }
